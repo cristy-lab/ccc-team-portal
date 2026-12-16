@@ -633,6 +633,8 @@
     loginMsg: null, // {kind: "error"|"wait"|"info"|"network", key, vars}
     choices: null,
     choicePin: null,
+    verifyFor: null, // {pin, pick_id} while the second step at sign in asks for the code (0.5.4)
+    code: "",
     lockUntil: 0,
     draft: { category: "", details: "", contact_pref: "whatsapp" },
     reqErrors: {},
@@ -650,8 +652,8 @@
     wishPending: {} // person id -> {emoji: true} while a wish is on its way
   };
 
-  var ROUTES = ["login", "choose", "home", "calendar", "request", "requests", "done", "training", "welcome", "messages", "chat", "status", "states", "values", "wall"];
-  var AUTH_ROUTES = { home: 1, calendar: 1, request: 1, requests: 1, done: 1, training: 1, welcome: 1, messages: 1, chat: 1, status: 1, states: 1, values: 1, wall: 1 };
+  var ROUTES = ["login", "choose", "verify", "home", "calendar", "request", "requests", "done", "training", "welcome", "messages", "chat", "status", "states", "values", "wall", "pay"];
+  var AUTH_ROUTES = { home: 1, calendar: 1, request: 1, requests: 1, done: 1, training: 1, welcome: 1, messages: 1, chat: 1, status: 1, states: 1, values: 1, wall: 1, pay: 1 };
   // states (0.4.0) is not here on purpose: it needs no dashboard, so a failing one cannot stop it.
   var DATA_ROUTES = { home: 1, calendar: 1, requests: 1 };
   var OPEN_RE = /^([do]:[A-Za-z0-9_.]{1,64}|g:[a-z0-9]+(-[a-z0-9]+)*)$/;
@@ -737,8 +739,9 @@
     if (signedIn && om && OPEN_RE.test(om) && om.length < 67) state.openThread = om;
     if (!route) route = signedIn ? "home" : "login";
     if (!signedIn && AUTH_ROUTES[route]) route = "login";
-    if (signedIn && (route === "login" || route === "choose")) route = "home";
+    if (signedIn && (route === "login" || route === "choose" || route === "verify")) route = "home";
     if (route === "choose" && !state.choices) route = "login";
+    if (route === "verify" && !state.verifyFor) route = "login";
     // The W2 and 1099 screen (0.3.9) is the owner's alone. It fails closed: a saved dashboard
     // that has not arrived yet, or one that does not say owner, goes to home.
     if (route === "status" && !isOwner()) route = "home";
@@ -903,6 +906,8 @@
     if (root.CCCStatus) root.CCCStatus.reset();
     if (root.CCCPreview) root.CCCPreview.reset();
     if (root.CCCWall) root.CCCWall.reset();
+    // The pay pass lives only in the Pay bundle's memory, and it ends with the session.
+    if (root.CCCPay) root.CCCPay.reset();
     closeParty();
     store.remove(K.token);
     store.remove(K.person);
@@ -1020,6 +1025,7 @@
        states    web/states_i18n.js, web/states.js and web/states.css, Where we work (0.4.0)
        values    web/values_i18n.js, web/values.js and web/values.css, Core values (0.4.5)
        wall      web/wall_i18n.js, web/wall.js and web/wall.css, the team wall (0.5.0)
+       pay       web/pay_i18n.js, web/pay.js and web/pay.css, the pay lock (0.5.4, payroll phase 1)
        preview   web/preview.js and web/preview.css, the owner's preview controls (0.4.2)
      They are fetched the first time they are needed, and nothing is drawn before every part is in,
      so nothing is ever seen unstyled. Apps Script serves no files of its own, so
@@ -1036,6 +1042,8 @@
     // 0.5.0: the team wall. Strings first, like every other bundle, so the words are in place
     // before the screen that reads them runs.
     wall: { route: "wall", js: ["wall_i18n.js", "wall.js"] },
+    // 0.5.4, payroll phase 1: the pay lock in front of Payment Statements. Strings first again.
+    pay: { route: "pay", js: ["pay_i18n.js", "pay.js"] },
     // 0.4.2: the owner preview controls, her phone only, like the Status bundle (13.14).
     preview: { route: "training", js: ["preview.js"] },
     letter: { route: "welcome", js: [] },
@@ -1210,7 +1218,7 @@
 
   /* Update the sign in screen in place so focus stays where it is. */
   function refreshLogin() {
-    if (currentRoute === "choose") {
+    if (currentRoute === "choose" || currentRoute === "verify") {
       render();
       return;
     }
@@ -1288,6 +1296,7 @@
         state.pin = "";
         state.choices = null;
         state.choicePin = null;
+        state.verifyFor = null;
         state.loginMsg = null;
         setLock(0);
         store.remove(K.dash);
@@ -1304,6 +1313,15 @@
         state.pin = "";
         state.loginMsg = null;
         go("choose");
+        return;
+      }
+      if (res.ok && res.status === "verify") {
+        // The second step at sign in (0.5.4): a new phone. Keep the pin and pick to send with the code.
+        state.verifyFor = { pin: pin, pick_id: pickId || null };
+        state.code = "";
+        state.pin = "";
+        state.loginMsg = null;
+        go("verify");
         return;
       }
       var code = res.ok ? "SERVER" : errCode(res);
@@ -1329,6 +1347,13 @@
           return;
         }
         shakeAndClear();
+        return;
+      }
+      if (code === "BAD_CODE") {
+        // The second step at sign in (0.5.4): a wrong code. Stay on the verify screen.
+        state.loginMsg = { kind: "error", key: "verify_bad_code" };
+        state.code = "";
+        if (currentRoute === "verify") refreshLogin(); else go("verify", true);
         return;
       }
       state.loginMsg = { kind: "network", key: errorKeyFor(code), retryPick: pickId || null };
@@ -1393,6 +1418,91 @@
       on: { click: function () { pressDigit(d); } }
     });
   }
+
+  function submitCode() {
+    // The second step at sign in (0.5.4): send the pin, the pick and the code the person typed.
+    var v = state.verifyFor;
+    if (state.busy || !v) return;
+    var code = (state.code || "").trim();
+    if (!code) { state.loginMsg = { kind: "error", key: "verify_no_code" }; refreshLogin(); return; }
+    var payload = { pin: v.pin, device_id: state.deviceId, code: code };
+    if (v.pick_id) payload.pick_id = v.pick_id;
+    state.busy = true;
+    state.loginMsg = { kind: "busy" };
+    refreshLogin();
+    api("login", payload).then(function (res) {
+      state.busy = false;
+      if (res.ok && res.status === "signed_in" && res.token) {
+        state.verifyFor = null;
+        state.code = "";
+        state.choices = null;
+        state.choicePin = null;
+        state.loginMsg = null;
+        setLock(0);
+        store.remove(K.dash);
+        state.dash = null;
+        saveSession(res);
+        adoptLang();
+        go("home", true);
+        refreshDashboard();
+        return;
+      }
+      var code2 = res.ok ? "SERVER" : errCode(res);
+      if (code2 === "BAD_CODE") {
+        state.loginMsg = { kind: "error", key: "verify_bad_code" };
+        state.code = "";
+        refreshLogin();
+        return;
+      }
+      if (code2 === "LOCKED") {
+        var secs = Number(res.error && res.error.retry_after_s) || 900;
+        setLock(Date.now() + secs * 1000);
+        state.verifyFor = null;
+        state.code = "";
+        state.loginMsg = { kind: "wait" };
+        go("login", true);
+        startLockTimer();
+        return;
+      }
+      if (code2 === "NO_MATCH" || code2 === "BAD_PIN_FORMAT") {
+        state.verifyFor = null;
+        state.code = "";
+        state.loginMsg = { kind: "error", key: "login_no_match" };
+        go("login", true);
+        return;
+      }
+      state.loginMsg = { kind: "network", key: errorKeyFor(code2) };
+      refreshLogin();
+    });
+  }
+
+  SCREENS.verify = function () {
+    var box = h("div", { class: "login-msg", id: "login-msg", role: "status", "aria-live": "polite" });
+    fillLoginMsg(box);
+    var input = h("input", {
+      type: "text", inputmode: "numeric", autocomplete: "one-time-code",
+      class: "code-input", id: "code-input", value: state.code || "",
+      placeholder: t("verify_placeholder"), "aria-label": t("verify_placeholder"),
+      disabled: state.busy,
+      on: {
+        input: function (e) { state.code = e.target.value; },
+        keydown: function (e) { if (e.key === "Enter") { e.preventDefault(); submitCode(); } }
+      }
+    });
+    return h("section", { class: "verify" }, [
+      h("div", { class: "page-head" }, [
+        backButton("login"),
+        h("h1", { text: t("verify_title") }),
+        h("p", { class: "page-sub", text: t("verify_sub") })
+      ]),
+      input,
+      h("button", {
+        type: "button", class: "btn btn-primary", disabled: state.busy,
+        on: { click: function () { submitCode(); } }
+      }, t("verify_submit")),
+      box
+    ]);
+  };
 
   SCREENS.choose = function () {
     var list = h("ul", { class: "choice-list" });
@@ -1563,6 +1673,10 @@
       // Messages (0.3.6): only when the backend says this person has it.
       msg && msg.enabled === true ? tile({ route: "messages", icon: "chat", tone: "ti-lblue", title: t("tile_msg_title"),
         sub: t(msg.role === "cleaner" ? "tile_msg_sub" : "tile_msg_sub_staff"), badge: newBadge(msg.badge) }) : null,
+      // Payment Statements (0.5.4, payroll phase 1): only when the backend says this person has
+      // it. The switch starts off. Behind the tile is the pay passcode, and in phase 1 no pay data.
+      dash.statements && dash.statements.enabled === true ? tile({ route: "pay", icon: "lock", tone: "ti-navy",
+        title: t("tile_pay_title"), sub: t("tile_pay_sub") }) : null,
       // W2 and 1099 (0.3.9): only the owner, and only because the backend said so.
       isOwner() ? tile({ route: "status", icon: "briefcase", tone: "ti-navy", title: t("tile_status_title"),
         sub: t("tile_status_sub") }) : null
@@ -2738,6 +2852,16 @@
     return h("div", { class: "wl" }, [
       h("div", { class: "page-head" }, [backButton("home"), h("h1", { text: t("tile_wall_title") })]),
       bundleWait("wall")
+    ]);
+  };
+
+  /* Payment Statements (0.5.4, payroll phase 1): the pay lock comes from the Pay bundle, fetched
+     when the tile is opened. Not in DATA_ROUTES: it asks the backend for itself (pay_status). */
+  SCREENS.pay = function () {
+    if (bundleReady("pay") && root.CCCPay) return root.CCCPay.screen();
+    return h("div", { class: "pay" }, [
+      h("div", { class: "page-head" }, [backButton("home"), h("h1", { text: t("tile_pay_title") })]),
+      bundleWait("pay")
     ]);
   };
 

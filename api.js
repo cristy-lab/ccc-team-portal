@@ -34,6 +34,9 @@
     // translation, a sheet write and a Slack line, all inside one script lock.
     feed_post: 1, feed_hide: 1 };
   var PHOTO_TIMEOUT_MS = 90000;
+  /* 0.5.4: a wall photo carries its full size original too, up to about 10 MB in the body, so it
+     gets three minutes. On a slow phone connection the upload itself is most of that. */
+  var WALL_PHOTO_TIMEOUT_MS = 180000;
   var POLL_TIMEOUT_MS = 20000;
   var RETRY_DELAY_MS = 1500;
   /* A wish is safe to send twice too: the same emoji to the same person on the same day is saved
@@ -140,6 +143,7 @@
     if (action === "messages_poll") return POLL_TIMEOUT_MS;
     // Any action carrying a photo gets the long clock, not messages_send alone. The wall sends the
     // same pair of images through the same pipeline (0.5.1).
+    if (action === "feed_post" && payload && payload.photo && payload.photo.original) return WALL_PHOTO_TIMEOUT_MS;
     if ((action === "messages_send" || action === "feed_post") && payload && payload.photo) return PHOTO_TIMEOUT_MS;
     return SLOW_ACTIONS[action] === 1 ? REQUEST_TIMEOUT_MS : TIMEOUT_MS;
   }

@@ -27,16 +27,19 @@
  *     again. Everybody can open the team wall, but nobody has to, so it is fetched the first
  *     time the tile is tapped and kept after that rather than pushed to 86 phones at every
  *     release.
+ *   * The Pay bundle (0.5.4, payroll phase 1), web/pay_i18n.js, web/pay.js and web/pay.css: the
+ *     same rule. Only people the backend lets see Payment Statements ever fetch it. It holds words
+ *     and code, never pay data, and pay answers are never cached: they are POSTs to the backend.
  *   * The Globe bundle (0.4.1), web/globe.js, web/globe.css and web/img/globe/world.json: the same
  *     rule again, and never in SHELL. Home asks for them after it has already drawn.
  *   * web/img/states/ (0.4.0) is never in SHELL: 30 pictures, about 7.2 MB, must not be pushed to every
  *     phone at every release. They are kept in the runtime cache after a panel has opened once.
  *   * A push (0.3.7) shows exactly one notice, from data.title and data.body only. A tap opens its chat.
  */
-var CACHE_VERSION = "0.5.2";
+var CACHE_VERSION = "0.5.4";
 var SHELL_CACHE = "ccc-shell-" + CACHE_VERSION;
 var RUNTIME_CACHE = "ccc-runtime-" + CACHE_VERSION;
-var ASSET_VERSION = "0.5.2";
+var ASSET_VERSION = "0.5.4";
 var OPEN_RE = /^([do]:[A-Za-z0-9_.]{1,64}|g:[a-z0-9]+(-[a-z0-9]+)*)$/;
 
 var SHELL = [

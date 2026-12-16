@@ -74,6 +74,10 @@
 /* The picture keeps its own shape. Nothing is cropped and nothing is stretched: a tall photo of a
    person stays tall, which is the whole point of a photo of a person. */
 .wl-img { display: block; width: 100%; height: auto; }
+/* 0.5.4: the thumbnail holding the place of the full picture. Softened on purpose, so a 320 px
+   picture stretched across a phone reads as loading and not as a blurry photo. */
+.wl-soft { filter: blur(6px); transform: scale(1.03); }
+@media (prefers-reduced-motion: no-preference) { .wl-img { transition: filter 0.2s ease; } }
 .wl-gone {
   display: block; width: 100%; aspect-ratio: 4 / 5; background: var(--bg);
   border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);

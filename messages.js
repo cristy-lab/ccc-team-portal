@@ -1304,6 +1304,41 @@
     });
   }
 
+  /* The team wall (0.5.4, docs/API.md 14.14). Cristy's wall photo was blurry because the feed drew
+     the 320 px thumbnail across a whole phone, and the only bigger copy was a chat sized 1600 px at
+     quality 0.62 to 0.82. A wall photo is the post, edge to edge on a screen about 1170 device pixels
+     wide, so it gets three files from one decode, each drawn from the one above it:
+       original  up to 4096 px and 16 million pixels (what a phone can safely draw), quality 0.92
+                 to 0.85, under 6,000,000 bytes. Stored, never shown.
+       full      up to 2048 px, quality 0.88 to 0.85, under 1,500,000 bytes. What the feed and the
+                 viewer show.
+       thumb     320 px, as for Messages. Only holds the place while the full one loads.
+     Every file is a fresh canvas JPEG, so no location, camera or date data goes with any of them. */
+  function prepareWall(file) {
+    return decode(file).then(function (pic0) {
+      return shrink(pic0, 4096, [0.92, 0.88, 0.85], 6000000, 16000000).then(function (orig) {
+        return orig || shrink(pic0, 3072, [0.85, 0.8], 6000000, 16000000);
+      }).then(function (orig) {
+        pic0.src = "";
+        if (!orig) throw new Error("big");
+        return shrink(orig.c, 2048, [0.88, 0.85], 1500000).then(function (full) {
+          return full || shrink(orig.c, 1600, [0.85, 0.8], 1500000);
+        }).then(function (full) {
+          if (!full) throw new Error("big");
+          return shrink(full.c, 320, [0.7, 0.6], 40000).then(function (thumb) {
+            if (!thumb) throw new Error("thumb");
+            return Promise.all([base64(orig.b), base64(full.b), base64(thumb.b)]).then(function (b) {
+              var out = { original: b[0], full: b[1], thumb: b[2], w: full.c.width, h: full.c.height,
+                          ow: orig.c.width, oh: orig.c.height };
+              orig.c.width = 0;              // a 16 MP canvas is a lot of memory on an old phone
+              return out;
+            });
+          });
+        });
+      });
+    });
+  }
+
   /* A picked file read with FileReader (never a blob: link) and decoded; the phone turned it upright. */
   function decode(file) {
     if (!file || file.size > 30 * 1024 * 1024) return Promise.reject(new Error("size"));
@@ -1331,8 +1366,10 @@
     return c;
   }
 
-  function shrink(src, max, qs, limit) {
+  /* maxArea (optional): the most pixels, because iPhone Safari refuses a canvas over about 16.7 MP. */
+  function shrink(src, max, qs, limit, maxArea) {
     var w = src.naturalWidth || src.width, h = src.naturalHeight || src.height, k = Math.min(1, max / Math.max(w, h));
+    if (maxArea && w * h * k * k > maxArea) k = Math.sqrt(maxArea / (w * h));
     var c = canvas(Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k)));
     c.getContext("2d").drawImage(src, 0, 0, c.width, c.height);
     return jpeg(c, qs, limit);
@@ -1638,6 +1675,9 @@
        set of size caps, one JPEG path and one thing to fix when a phone does something odd. The
        wall asks for this bundle only when somebody actually attaches a photo. */
     preparePhoto: prepare,
+    /* 0.5.4: the same decode, canvas and JPEG path with the wall's own sizes, so a wall photo is
+       sharp on a phone and its full size original is kept (see prepareWall). */
+    prepareWallPhoto: prepareWall,
     /* Outside Messages polling stops and home gets the badge. */
     route: function (r) {
       var was = inside();

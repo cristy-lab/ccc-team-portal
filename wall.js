@@ -10,8 +10,9 @@
  *     has no follow, no friend and no private anything.
  *   * The rules screen is read once before a person's first post, and it is kept on the phone by
  *     person id, so a shared phone asks the next person too.
- *   * Photos go through the Messages bundle's own pipeline (CCCMsg.preparePhoto), asked for only
- *     when somebody actually attaches one. One pipeline, one set of size caps, one thing to fix.
+ *   * Photos go through the Messages bundle's own pipeline (CCCMsg.prepareWallPhoto since 0.5.4,
+ *     the same decode and JPEG path with the wall's own sizes), asked for only when somebody
+ *     actually attaches one. The feed shows the full picture, never a stretched thumbnail.
  *   * Nothing about a post is written to phone storage. These phones are shared.
  *   * It needs no dashboard, so a failing dashboard cannot stop it.
  */
@@ -260,14 +261,19 @@
 
     /* THE PHOTOGRAPH IS THE POST: edge to edge, its own shape, and it opens when it is tapped. It
        used to sit under the words at whatever size the box had left over. */
+    /* 0.5.4: the feed shows the full picture (2048 px for a new post), not the 320 px thumbnail.
+       Drawing the thumbnail across the whole phone is what made Cristy's post blurry. The thumbnail
+       now only holds the place, softened so it reads as loading, until the full one arrives. */
     if (item.photo) {
-      if (item.photo.data_url) {
+      var sharp = item.photo.full_url || "";
+      if (sharp || item.photo.data_url) {
         body.push(h("button", {
           type: "button", class: "wl-shot", "aria-label": t("wall_photo_open"),
           "data-seq": String(item.seq),
           on: { click: function () { openPhoto(item); } }
         }, [
-          P.img(item.photo.data_url, t("wall_photo_alt", { name: item.display_name }), "wl-img",
+          P.img(sharp || item.photo.data_url, t("wall_photo_alt", { name: item.display_name }),
+            sharp ? "wl-img" : "wl-img wl-soft",
             h("span", { class: "wl-gone", text: t("wall_photo_gone") }))
         ]));
       } else {
@@ -302,9 +308,90 @@
 
   /* ---- the photograph, opened ---- */
 
-  /* The feed carries thumbnails, 320 px, which look soft blown up to the width of a phone. Tapping
-     asks for the full one, up to 1600 px, and shows it on its own. One at a time, so scrolling the
-     wall never costs the full size of every picture on it. Each post is asked for once. */
+  /* ---- the full picture, for the feed and the viewer (0.5.4) ----
+     The feed used to carry only thumbnails, 320 px, which look soft blown up to the width of a
+     phone, and the full one was fetched only when a photo was tapped. Now the full one (2048 px for
+     a post from a 0.5.4 phone, 1600 px before) is fetched for each post as it comes near the
+     screen, one at a time, so scrolling past twenty posts never asks for twenty pictures at once and
+     a post nobody scrolls to costs nothing. Each post is asked for once. A rate limit stops the
+     fetching and leaves the thumbnails, which is still a readable wall. */
+  var fullQueue = [];      // posts waiting for their full picture, nearest first
+  var fullNow = null;      // the post whose full picture is on its way
+  var watcher = null;      // the IntersectionObserver over the photos on screen
+
+  function wantFull(item, first) {
+    if (!V || !item || !item.photo || item.photo.full_url) return;
+    if (item === fullNow) return;
+    var at = fullQueue.indexOf(item);
+    if (at >= 0) {
+      if (!first) return;
+      fullQueue.splice(at, 1);
+    } else if (item.photo.fullAsked && !first) {
+      return;
+    }
+    item.photo.fullAsked = true;
+    if (first) fullQueue.unshift(item); else fullQueue.push(item);
+    pumpFull();
+  }
+
+  function pumpFull() {
+    if (fullNow || !V || V.fullPaused) return;
+    var item = fullQueue.shift();
+    if (!item) return;
+    fullNow = item;
+    var mine = V;
+    P.api("feed_photo", { token: P.state.token, size: "full", seqs: [item.seq] }).then(function (res) {
+      fullNow = null;
+      if (V !== mine) return;                       // signed out or reset while it was coming
+      var got = res.ok === true && res.photos && res.photos[0];
+      if (got) item.photo.full_url = got.data_url;
+      else if (res.error && res.error.code === "RATE_LIMITED") V.fullPaused = true;
+      if (V.viewing && V.viewing.seq === item.seq) {
+        V.viewing.url = item.photo.full_url || null;
+        V.viewing.busy = false;
+      }
+      // Never redraw under somebody typing: the compose box is a new node after a render.
+      if (V.step !== "compose") P.render();
+      pumpFull();
+    });
+  }
+
+  /* After each drawing of the list: watch the photos on screen and ask for each one's full picture
+     when it comes within about a screen of being seen. Without IntersectionObserver, ask for all of
+     them in order, which is what the queue is for. */
+  function watchShots() {
+    if (!V || V.step !== "list") return;
+    if (watcher) { watcher.disconnect(); watcher = null; }
+    var bySeq = {};
+    V.items.forEach(function (it) { bySeq[String(it.seq)] = it; });
+    var shots = Array.prototype.slice.call(doc.querySelectorAll(".wl-card .wl-shot[data-seq]"))
+      .filter(function (el) {
+        var it = bySeq[el.getAttribute("data-seq")];
+        return it && it.photo && !it.photo.full_url && !it.photo.fullAsked;
+      });
+    if (!shots.length) return;
+    if (!root.IntersectionObserver) {
+      shots.forEach(function (el) { wantFull(bySeq[el.getAttribute("data-seq")]); });
+      return;
+    }
+    watcher = new root.IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (!en.isIntersecting) return;
+        if (watcher) watcher.unobserve(en.target);
+        wantFull(bySeq[en.target.getAttribute("data-seq")]);
+      });
+    }, { rootMargin: "800px 0px" });
+    shots.forEach(function (el) { watcher.observe(el); });
+  }
+
+  function stopFull() {
+    if (watcher) { watcher.disconnect(); watcher = null; }
+    fullQueue = [];
+    fullNow = null;
+  }
+
+  /* Tapping a photo opens it on its own. If its full picture is already here it shows at once; if
+     it is on its way the viewer waits for that one; otherwise it goes to the front of the queue. */
   /* Escape closes the opened photo. The listener lives only while one is open, so nothing of the
      wall's is left listening on a screen the person has walked away from. */
   var onEscape = null;
@@ -324,16 +411,10 @@
     }
     P.render();
     if (item.photo.full_url) return;
-    P.api("feed_photo", { token: P.state.token, size: "full", seqs: [item.seq] }).then(function (res) {
-      if (!V.viewing || V.viewing.seq !== item.seq) return;      // closed before it arrived
-      var got = res.ok === true && res.photos && res.photos[0];
-      if (got) {
-        item.photo.full_url = got.data_url;
-        V.viewing.url = got.data_url;
-      }
-      V.viewing.busy = false;
-      P.render();
-    });
+    // Tapped on purpose, so it is asked for even after a rate limit or a failed try.
+    V.fullPaused = false;
+    if (item !== fullNow && fullQueue.indexOf(item) < 0) item.photo.fullAsked = false;
+    wantFull(item, true);
   }
 
   function closePhoto() {
@@ -515,21 +596,21 @@
     V.photoBusy = true;
     P.render();
     var done = function (ok) { V.photoBusy = false; if (!ok) V.msg = { key: "wall_err_send", kind: "error" }; P.render(); };
-    if (root.CCCMsg && root.CCCMsg.preparePhoto) {
-      root.CCCMsg.preparePhoto(file).then(function (pair) {
+    // 0.5.4: the wall's own sizes (a sharp 2048 px picture plus the kept original). The chat sized
+    // preparePhoto is only a fallback for a Messages bundle from before 0.5.4.
+    var prep = function () {
+      var M = root.CCCMsg;
+      return M && (M.prepareWallPhoto || M.preparePhoto);
+    };
+    var run = function (fn) {
+      fn(file).then(function (pair) {
         V.draft.photo = pair; done(true);
       }).catch(function () { done(false); });
-      return;
-    }
+    };
+    if (prep()) { run(prep()); return; }
     // Not loaded yet: ask for it, then try once more.
     P.withMessages(function () {
-      if (root.CCCMsg && root.CCCMsg.preparePhoto) {
-        root.CCCMsg.preparePhoto(file).then(function (pair) {
-          V.draft.photo = pair; done(true);
-        }).catch(function () { done(false); });
-      } else {
-        done(false);
-      }
+      if (prep()) run(prep()); else done(false);
     });
   }
 
@@ -545,7 +626,10 @@
     P.render();
     if (!V.draft.id) V.draft.id = P.randomId();
     var body = { token: P.state.token, text: V.draft.text.trim(), client_post_id: V.draft.id };
-    if (V.draft.photo) body.photo = { full: V.draft.photo.full, thumb: V.draft.photo.thumb };
+    if (V.draft.photo) {
+      body.photo = { full: V.draft.photo.full, thumb: V.draft.photo.thumb };
+      if (V.draft.photo.original) body.photo.original = V.draft.photo.original;
+    }
     P.api("feed_post", body).then(function (res) {
       V.busy = false;
       if (res.ok === true) {
@@ -598,6 +682,8 @@
                 t(V.msg.key))) : null
     ]);
     body.forEach(function (n) { if (n) page.appendChild(n); });
+    // The page is on screen only after this returns, so the photos are watched on the next turn.
+    if (V.step === "list") root.setTimeout(watchShots, 0);
     return page;
   }
 
@@ -622,6 +708,7 @@
         doc.removeEventListener("keydown", onEscape);
         onEscape = null;
       }
+      stopFull();
       V = null;
     }
   };

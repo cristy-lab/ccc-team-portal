@@ -1,0 +1,13 @@
+/* CCC Team Portal "Payment Statements" look (0.5.4, payroll phase 1). Part of the Pay bundle, fetched
+   with pay.js and pay_i18n.js only when the tile is opened. Colours come from the app's own
+   variables, so dark mode answers for itself. */
+.pay { display: flex; flex-direction: column; gap: 14px; }
+.pay-head { margin: 4px 0 0; font-size: 22px; line-height: 1.25; }
+.pay-body { margin: 0; font-size: 17px; line-height: 1.5; }
+.pay-note { margin: 0; font-size: 15px; line-height: 1.45; color: var(--muted); }
+.pay-field { display: flex; flex-direction: column; gap: 6px; }
+.pay-label { font-weight: 600; font-size: 16px; }
+.pay-input { letter-spacing: 0.4em; text-align: center; }
+.pay-open { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; padding: 18px 8px; }
+.pay-open-icon svg { width: 44px; height: 44px; }
+.pay-link { align-self: center; }
