@@ -62,6 +62,7 @@
   }
 
   function relock(key) {
+    V.s = null;          // the pay lines go with the pass: nothing of them stays in memory
     V.pass = "";
     V.exp = 0;
     V.checked = false;
@@ -232,6 +233,527 @@
     }
   }
 
+  /* ================================================================== */
+  /* Payment Statements (docs/API.md section 19)                         */
+  /* ================================================================== */
+  /* HARD RULE (Cristy, December 17, 2026): cleaners never see what clients pay CCC. This screen
+     draws only what the backend's whitelist sends: each person's own pay, the facts of each line, and
+     the flags. It has no field for anything else, keeps nothing in phone storage, writes no data
+     attribute with a value in it, and logs nothing. Everything below lives in V.s, in memory, and is
+     dropped the moment pay locks again. */
+
+  var SERVICES = ["turnover", "deep_clean", "mid_stay", "touch_up", "inspection", "laundry", "other"];
+  var FIELDS = ["local_date", "property", "service", "crew_names", "clock_in", "clock_out"];
+
+  function blankStatements() {
+    return {
+      loading: true, error: null, stmt: null, review: null, role: "", tab: "mine", period: 0,
+      form: null,          // { line, values, err, field, busy } while a correction is being entered
+      reject: null,        // { id, final, text, err } while a "not approved" reason is being written
+      note: null,          // { key, kind } after an action
+      acting: ""           // the correction id an approve or reject is on its way for
+    };
+  }
+
+  function lang() { return P.state.lang === "es" ? "es" : "en"; }
+  function locale() { return lang() === "es" ? "es-US" : "en-US"; }
+
+  function money(cents) {
+    if (cents === null || cents === undefined) return P.t("ps_amount_unknown");
+    try {
+      return (cents / 100).toLocaleString(locale(), { style: "currency", currency: "USD" });
+    } catch (e) {
+      return (cents < 0 ? "-$" : "$") + (Math.abs(cents) / 100).toFixed(2);
+    }
+  }
+
+  var ROLES = ["cleaner", "supervisor", "office", "owner"];
+  var MONTHS_ES = ["ene.", "feb.", "mar.", "abr.", "may.", "jun.", "jul.", "ago.", "sept.", "oct.", "nov.", "dic."];
+  var WEEKDAYS_ES = ["dom.", "lun.", "mar.", "mié.", "jue.", "vie.", "sáb."];
+
+  function dayWords(ymd, withYear) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd || "")) return "";
+    if (P.state.lang === "es") {
+      // Written out by hand so every Spanish date reads like the "Revisado por" label from the
+      // backend: "jue. 10 de dic." and "24 de dic. de 2026".
+      var parts = ymd.split("-"), y = +parts[0], m = +parts[1], d = +parts[2];
+      var wd = new Date(Date.UTC(y, m - 1, d, 12)).getUTCDay();
+      return withYear ? d + " de " + MONTHS_ES[m - 1] + " de " + y : WEEKDAYS_ES[wd] + " " + d + " de " + MONTHS_ES[m - 1];
+    }
+    var opts = { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" };
+    if (withYear) { delete opts.weekday; opts.year = "numeric"; }
+    try { return new Date(ymd + "T12:00:00Z").toLocaleDateString(locale(), opts); } catch (e) { return ymd; }
+  }
+
+  function clockWords(stamp) {
+    var m = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})$/.exec(stamp || "");
+    if (!m) return "";
+    try {
+      return new Date(m[1] + "T" + m[2] + ":00Z").toLocaleTimeString(locale(), { hour: "numeric", minute: "2-digit", timeZone: "UTC" });
+    } catch (e) { return m[2]; }
+  }
+
+  function momentWords(iso) {
+    var ms = Date.parse(iso || "");
+    if (isNaN(ms)) return "";
+    try {
+      if (P.state.lang === "es") {
+        var ny = {};
+        new Intl.DateTimeFormat("en-US", { year: "numeric", month: "numeric", day: "numeric", timeZone: "America/New_York" })
+          .formatToParts(new Date(ms)).forEach(function (x) { ny[x.type] = x.value; });
+        var clock = new Date(ms).toLocaleTimeString("es-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" });
+        return ny.day + " de " + MONTHS_ES[+ny.month - 1] + ", " + clock;
+      }
+      return new Date(ms).toLocaleString(locale(), { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/New_York" });
+    } catch (e) { return iso; }
+  }
+
+  function hoursWords(n) {
+    if (n === null || n === undefined || n === "") return "";
+    return P.t(Number(n) === 1 ? "ps_hours_one" : "ps_hours", { n: String(n) });
+  }
+
+  function serviceWords(code) { return code ? P.t("ps_svc_" + (SERVICES.indexOf(code) !== -1 ? code : "other")) : ""; }
+
+  function fieldValueWords(field, v) {
+    if (v === null || v === undefined || v === "") return P.t("ps_not_recorded");
+    if (field === "local_date") return dayWords(v, true);
+    if (field === "service") return serviceWords(v);
+    if (field === "clock_in" || field === "clock_out") return dayWords(String(v).slice(0, 10)) + ", " + clockWords(v);
+    return String(v);
+  }
+
+  /* ---- calls ---- */
+
+  function payCall(action, fields) {
+    var body = { token: P.state.token, pay_pass: V.pass };
+    for (var k in (fields || {})) body[k] = fields[k];
+    return P.api(action, body);
+  }
+
+  /* A refusal that is about the lock (signed out, pass ran out, pay switched off) is handled by the lock. */
+  function lockFailure(res) {
+    var e = (res && res.error) || {};
+    if (e.code === "AUTH_INVALID" || e.code === "AUTH_EXPIRED" || e.reason === "PAY_LOCKED" ||
+        e.reason === "PAY_OFF" || e.reason === "PHONE_NOT_TRUSTED") {
+      failed(res);
+      if (V.step !== "open") V.s = null;
+      P.render();
+      return true;
+    }
+    return false;
+  }
+
+  function load() {
+    if (!V || !V.s || V.step !== "open") return;
+    var s = V.s;
+    s.loading = true;
+    var wantReview = s.role !== "cleaner";
+    Promise.all([
+      payCall("pay_statement"),
+      wantReview ? payCall("pay_review", s.review && s.review.period ? { period_id: s.review.period.period_id } : {}) : Promise.resolve(null)
+    ]).then(function (out) {
+      if (!V || V.s !== s) return;
+      var st = out[0], rv = out[1];
+      if (st && st.ok !== true && lockFailure(st)) return;
+      if (rv && rv.ok !== true && lockFailure(rv)) return;
+      s.loading = false;
+      if (!st || st.ok !== true) {
+        s.error = st && st.error && st.error.code === "NETWORK" ? "pay_err_network" : "pay_err_server";
+      } else {
+        s.error = null;
+        s.stmt = st;
+        if (s.period >= st.periods.length) s.period = 0;
+      }
+      if (rv && rv.ok === true) {
+        s.review = rv; s.role = rv.role;
+        // Cristy, Dec 17, 2026: the owner sees only the owner side (Final approval, Team review), never a
+        // personal "My pay" statement like an employee. Final approval opens first.
+        if (s.role === "owner" && s.tab !== "final" && s.tab !== "review") s.tab = "final";
+      }
+      else if (rv && rv.error && rv.error.reason === "NOT_REVIEWER") { s.review = null; s.role = "cleaner"; if (s.tab !== "mine") s.tab = "mine"; }
+      P.render();
+    });
+  }
+
+  function errKey(res) {
+    var e = (res && res.error) || {};
+    var known = ["PAY_NOT_EDITABLE", "FIELD_NOT_ALLOWED", "NO_CHANGE", "DATE_PERIOD", "SERVICE_LIST", "TIME_FORMAT",
+      "CLOCK_IN_DATE", "CLOCK_ORDER", "SHIFT_LONG", "TEXT", "REASON", "NOT_YOURS", "NOT_RED", "OPEN_CORRECTION",
+      "WRONG_ORDER", "CLOSED", "NOT_FOUND", "NOT_OWNER"];
+    if (known.indexOf(e.reason) !== -1) return "ps_err_" + e.reason;
+    return e.code === "NETWORK" ? "pay_err_network" : "pay_err_server";
+  }
+
+  /* ---- the correction form ---- */
+
+  function isTimed(line) { return !!line.clock_in || !!line.clock_out || (line.hours !== null && line.hours !== undefined); }
+
+  function openForm(line) {
+    V.s.form = {
+      line: line, err: null, field: "", busy: false,
+      values: {
+        local_date: line.date || "", property: line.property || "", service: line.service || "",
+        crew_names: (line.crew || []).join(", "),
+        clock_in: (line.clock_in || "").slice(11), clock_out: (line.clock_out || "").slice(11), reason: ""
+      }
+    };
+    V.s.note = null;
+    P.render();
+    root.setTimeout(function () { var el = root.document.getElementById("ps-form-head"); if (el && el.focus) el.focus(); }, 0);
+  }
+
+  /* Only the values that differ from the line are sent, so an untouched field is never a change. */
+  function formChanges(f) {
+    var line = f.line, v = f.values, out = {};
+    var day = v.local_date || line.date;
+    if (v.local_date && v.local_date !== line.date) out.local_date = v.local_date;
+    if (v.property.trim() !== (line.property || "")) out.property = v.property.trim();
+    if (v.service && v.service !== line.service) out.service = v.service;
+    if (v.crew_names.trim() !== (line.crew || []).join(", ")) out.crew_names = v.crew_names.trim();
+    if (isTimed(line)) {
+      var cin = v.clock_in ? day + "T" + v.clock_in : "";
+      var cout = v.clock_out ? day + "T" + v.clock_out : "";
+      if (cin !== (line.clock_in || "") && cin) out.clock_in = cin;
+      if (cout !== (line.clock_out || "") && cout) out.clock_out = cout;
+    }
+    return out;
+  }
+
+  function submitForm() {
+    var f = V.s.form;
+    if (!f || f.busy) return;
+    var changes = formChanges(f);
+    if (!Object.keys(changes).length) { f.err = "ps_err_NO_CHANGE"; f.field = ""; P.render(); return; }
+    if (f.values.reason.trim().length < 5) { f.err = "ps_err_REASON"; f.field = "reason"; P.render(); return; }
+    f.busy = true;
+    f.err = null;
+    P.render();
+    payCall("pay_correction_propose", { line_id: f.line.line_id, changes: changes, reason: f.values.reason.trim() }).then(function (res) {
+      if (!V || !V.s || V.s.form !== f) return;
+      f.busy = false;
+      if (res.ok === true) {
+        V.s.form = null;
+        V.s.note = { key: "ps_sent", kind: "info" };
+        load();
+      } else if (!lockFailure(res)) {
+        f.err = errKey(res);
+        f.field = (res.error && res.error.field) || "";
+      }
+      P.render();
+    });
+  }
+
+  function formView() {
+    var h = P.h, t = P.t, f = V.s.form, line = f.line, v = f.values;
+    var mine = V.s.stmt && V.s.stmt.me && line.person_id === undefined;
+    var timed = isTimed(line);
+    var input = function (name, type, label, extra) {
+      var id = "ps-f-" + name;
+      var attrs = {
+        id: id, class: "ps-input", type: type, value: v[name], disabled: f.busy,
+        "aria-invalid": f.field === name || (name === "clock_out" && f.field === "clock_out") ? "true" : null,
+        on: { input: function (e) { v[name] = String(e.target.value || ""); } }
+      };
+      for (var k in (extra || {})) attrs[k] = extra[k];
+      return h("label", { class: "ps-field", for: id }, [h("span", { class: "ps-label", text: label }), h("input", attrs)]);
+    };
+    var svc = h("label", { class: "ps-field", for: "ps-f-service" }, [
+      h("span", { class: "ps-label", text: t("ps_f_service") }),
+      h("select", {
+        id: "ps-f-service", class: "ps-input", disabled: f.busy,
+        on: { change: function (e) { v.service = String(e.target.value || ""); } }
+      }, SERVICES.map(function (code) {
+        var o = h("option", { value: code, text: serviceWords(code) });
+        if (code === v.service) o.selected = true;
+        return o;
+      }))
+    ]);
+    var stmt = V.s.stmt;
+    var per = stmt && stmt.periods ? stmt.periods.filter(function (p) { return p.period_id === line.period_id; })[0] : null;
+    var range = per ? { min: per.start, max: per.end } : (V.s.review && V.s.review.period ? { min: V.s.review.period.start, max: V.s.review.period.end } : {});
+    return [
+      h("div", { class: "ps-form", role: "form", "aria-labelledby": "ps-form-head" }, [
+        h("h2", { id: "ps-form-head", class: "pay-head", tabindex: "-1", text: t(mine ? "ps_wrong" : "ps_edit") }),
+        h("p", { class: "pay-body", text: t("ps_form_lead") }),
+        lineCard(line, { compact: true }),
+        h("div", { class: "ps-paynote" }, [P.icon("lock"), h("p", { text: t("ps_f_pay_note") })]),
+        input("local_date", "date", t("ps_f_date"), { min: range.min, max: range.max }),
+        input("property", "text", t("ps_f_property"), { maxlength: "80", autocomplete: "off" }),
+        svc,
+        input("crew_names", "text", t("ps_f_crew"), { maxlength: "80", autocomplete: "off" }),
+        timed ? h("div", { class: "ps-times" }, [
+          input("clock_in", "time", t("ps_f_in")),
+          input("clock_out", "time", t("ps_f_out"))
+        ]) : null,
+        timed ? h("p", { class: "pay-note", text: t("ps_f_shift_note") }) : null,
+        h("label", { class: "ps-field", for: "ps-f-reason" }, [
+          h("span", { class: "ps-label", text: t("ps_f_reason") }),
+          h("textarea", {
+            id: "ps-f-reason", class: "textarea ps-reason", maxlength: "500", disabled: f.busy, value: v.reason,
+            "aria-invalid": f.field === "reason" ? "true" : null,
+            on: { input: function (e) { v.reason = String(e.target.value || ""); } }
+          })
+        ]),
+        f.err ? h("div", { role: "alert" }, P.msgBox("error", "alert", t(f.err))) : null,
+        h("div", { class: "btn-row ps-actions" }, [
+          button(t("ps_send"), submitForm),
+          button(t("pay_cancel"), function () { V.s.form = null; P.render(); }, true)
+        ])
+      ])
+    ];
+  }
+
+  /* ---- approvals ---- */
+
+  function decide(c, final, decision, reason) {
+    if (V.s.acting) return;
+    V.s.acting = c.correction_id;
+    V.s.note = null;
+    P.render();
+    var body = { correction_id: c.correction_id, decision: decision };
+    if (reason) body.reason = reason;
+    payCall(final ? "pay_correction_final" : "pay_correction_approve", body).then(function (res) {
+      if (!V || !V.s) return;
+      V.s.acting = "";
+      if (res.ok === true) {
+        V.s.reject = null;
+        V.s.note = { key: decision === "reject" ? "ps_rejected_msg" : final ? "ps_final_msg" : "ps_approved_msg", kind: "info" };
+        load();
+      } else if (!lockFailure(res)) {
+        if (V.s.reject) V.s.reject.err = errKey(res);
+        else V.s.note = { key: errKey(res), kind: "error" };
+      }
+      P.render();
+    });
+  }
+
+  function rejectBox(c, final) {
+    var h = P.h, t = P.t, r = V.s.reject;
+    return h("div", { class: "ps-reject" }, [
+      h("label", { class: "ps-field", for: "ps-reject-" + c.correction_id }, [
+        h("span", { class: "ps-label", text: t("ps_reject_reason") }),
+        h("textarea", {
+          id: "ps-reject-" + c.correction_id, class: "textarea ps-reason", maxlength: "500", value: r.text,
+          on: { input: function (e) { r.text = String(e.target.value || ""); } }
+        })
+      ]),
+      r.err ? h("div", { role: "alert" }, P.msgBox("error", "alert", t(r.err))) : null,
+      h("div", { class: "ps-decide" }, [
+        button(t("ps_reject_send"), function () {
+          if (r.text.trim().length < 5) { r.err = "ps_err_REASON"; P.render(); return; }
+          decide(c, final, "reject", r.text.trim());
+        }),
+        button(t("pay_cancel"), function () { V.s.reject = null; P.render(); }, true)
+      ])
+    ]);
+  }
+
+  function correctionBox(c, opts) {
+    var h = P.h, t = P.t, L = lang();
+    opts = opts || {};
+    var cls = c.status === "owner_approved" ? "ps-corr ps-corr-ok" : c.status === "rejected" ? "ps-corr ps-corr-no" : "ps-corr";
+    var out = h("div", { class: cls }, [
+      h("p", { class: "ps-corr-status" }, [P.icon(c.status === "rejected" ? "close" : c.status === "owner_approved" ? "check" : "clock"),
+        h("strong", { text: c.words[L] })]),
+      h("ul", { class: "ps-changes" }, (c.changes || []).map(function (ch) {
+        return h("li", null, [
+          h("span", { class: "ps-change-field", text: t("ps_field_" + ch.field) }),
+          h("span", { text: t("ps_change", { old: fieldValueWords(ch.field, ch.old), new: fieldValueWords(ch.field, ch.new) }) })
+        ]);
+      })),
+      c.reason ? h("p", { class: "ps-corr-meta", text: t("ps_rev_reason", { reason: c.reason }) }) : null,
+      c.entered_by ? h("p", { class: "ps-corr-meta", text: t("ps_rev_entered", { name: c.entered_by.name, date: momentWords(c.entered_by.at) }) }) : null,
+      c.supervisor_approval ? h("p", { class: "ps-corr-meta", text: t("ps_rev_sup", { name: c.supervisor_approval.name, date: momentWords(c.supervisor_approval.at) }) }) : null,
+      c.rejection ? h("p", { class: "ps-corr-meta", text: t("ps_rev_rejected", { name: c.rejection.name, reason: c.rejection.reason || "" }) }) : null
+    ]);
+    if (opts.approve) {
+      var final = c.status === "supervisor_approved";
+      if (V.s.reject && V.s.reject.id === c.correction_id) out.appendChild(rejectBox(c, final));
+      else out.appendChild(h("div", { class: "ps-decide" }, [
+        button(t(final ? "ps_final_approve" : "ps_approve"), function () { decide(c, final, "approve"); }),
+        button(t("ps_reject"), function () { V.s.reject = { id: c.correction_id, text: "", err: null }; P.render(); }, true)
+      ]));
+      if (V.s.acting === c.correction_id) out.setAttribute("aria-busy", "true");
+    }
+    return out;
+  }
+
+  /* ---- a line ---- */
+
+  function lineCard(line, opts) {
+    var h = P.h, t = P.t, L = lang();
+    opts = opts || {};
+    var red = line.red === true;
+    var check = line.flag && line.flag.level === "check";
+    var cls = "ps-line" + (red ? " ps-red" : check ? " ps-check" : "") + (line.on_hold ? " ps-held" : "");
+    var title = line.title ? line.title[L] : line.property || t("ps_kind_" + line.kind);
+    var meta = [];
+    if (line.title && line.date) meta.push(dayWords(line.date));
+    if (line.service) meta.push(serviceWords(line.service));
+    if (line.crew && line.crew.length > 1) meta.push(t("ps_crew", { names: line.crew.join(", ") }));
+    var timeLine = "";
+    if (line.clock_in && line.clock_out) timeLine = t("ps_clock", { in: clockWords(line.clock_in), out: clockWords(line.clock_out) }) + (line.hours !== null && line.hours !== undefined ? ", " + hoursWords(line.hours) : "");
+    else if (line.clock_in) timeLine = t("ps_clock_open", { in: clockWords(line.clock_in) });
+    else if (line.hours !== null && line.hours !== undefined) timeLine = hoursWords(line.hours);
+    var card = h("article", { class: cls }, [
+      // "Reviewed by" reads as done (green, a check) even while the line waits for Cristy's final step.
+      line.flag ? h("div", { class: "ps-flag ps-flag-" + (line.flag.reviewed ? "check" : line.flag.level) }, [
+        P.icon(line.flag.reviewed ? "check" : red ? "alert" : "clock"),
+        h("strong", { text: line.flag.label[L] })
+      ]) : null,
+      opts.person ? h("p", { class: "ps-person", text: line.person_name }) : null,
+      h("div", { class: "ps-top" }, [
+        h("div", { class: "ps-what" }, [
+          !line.title && line.date ? h("p", { class: "ps-date", text: dayWords(line.date) }) : null,
+          h("p", { class: "ps-title", text: title })
+        ]),
+        h("p", { class: "ps-amount" + (line.amount_cents !== null && line.amount_cents < 0 ? " ps-neg" : "") + (line.on_hold ? " ps-amount-held" : ""),
+          text: money(line.amount_cents) })
+      ]),
+      meta.length ? h("p", { class: "ps-meta", text: meta.join(" · ") }) : null,
+      timeLine ? h("p", { class: "ps-meta", text: timeLine }) : null,
+      line.on_hold ? h("p", { class: "ps-hold" }, [P.icon("clock"), h("span", { text: t("ps_on_hold") })]) : null,
+      line.flag && line.flag.reasons[L].length ? h("ul", { class: "ps-reasons" },
+        line.flag.reasons[L].map(function (r) { return h("li", { text: r }); })) : null
+    ]);
+    if (opts.compact) return card;
+    if (line.correction) card.appendChild(correctionBox(line.correction, { approve: opts.review && line.can_approve }));
+    if (line.can_correct) {
+      card.appendChild(h("button", {
+        type: "button", class: "btn " + (opts.review ? "btn-secondary" : "btn-primary") + " ps-wrong",
+        on: { click: function () { openForm(line); } }
+      }, [P.icon(opts.review ? "survey" : "alert"), h("span", { text: t(opts.review ? "ps_edit" : "ps_wrong") })]));
+    }
+    return card;
+  }
+
+  /* ---- the three tabs ---- */
+
+  function mineView() {
+    var h = P.h, t = P.t, s = V.s, stmt = s.stmt;
+    if (!stmt.periods.length) return [h("p", { class: "pay-body ps-empty", text: t("ps_empty") })];
+    var p = stmt.periods[s.period] || stmt.periods[0];
+    var out = [];
+    if (stmt.periods.length > 1) {
+      out.push(h("div", { class: "ps-periods", role: "group", "aria-label": t("ps_period_pick") }, stmt.periods.map(function (q, i) {
+        return h("button", {
+          type: "button", class: "ps-chip", "aria-pressed": i === s.period ? "true" : "false",
+          on: { click: function () { s.period = i; P.render(); } }
+        }, t("ps_period", { start: dayWords(q.start), end: dayWords(q.end) }));
+      })));
+    }
+    out.push(h("section", { class: "ps-summary", "aria-label": t("ps_total") }, [
+      h("p", { class: "ps-sum-label", text: t("ps_period", { start: dayWords(p.start), end: dayWords(p.end, true) }) }),
+      h("p", { class: "ps-sum-total", text: money(p.total_cents) }),
+      h("p", { class: "ps-sum-sub", text: t("ps_total") }),
+      p.payday ? h("p", { class: "ps-sum-sub", text: t("ps_payday", { date: dayWords(p.payday, true) }) }) : null,
+      p.held_count ? h("p", { class: "ps-sum-held", text: t(p.held_count === 1 ? "ps_held_one" : "ps_held_many", { n: p.held_count }) }) : null
+    ]));
+    if (p.red_count) {
+      out.push(h("div", { class: "ps-redbanner", role: "status" }, [P.icon("alert"), h("div", null, [
+        h("strong", { text: t(p.red_count === 1 ? "ps_red_one" : "ps_red_many", { n: p.red_count }) }),
+        h("p", { text: t("ps_red_help") })
+      ])]));
+    }
+    var lines = p.lines.slice().sort(function (a, b) { return (b.red ? 1 : 0) - (a.red ? 1 : 0); });
+    out.push(h("div", { class: "ps-lines" }, lines.map(function (l) { return lineCard(l); })));
+    out.push(h("p", { class: "pay-note", text: t("ps_daily_note") }));
+    out.push(h("button", { type: "button", class: "link-btn pay-link", on: { click: function () { P.go("request"); } } }, t("ps_other_wrong")));
+    return out;
+  }
+
+  function counts(c) {
+    var h = P.h, t = P.t;
+    var chip = function (n, key, cls) { return h("span", { class: "ps-count " + cls, text: t(key, { n: n }) }); };
+    return h("div", { class: "ps-counts" }, [
+      chip(c.red, "ps_rev_red", "ps-count-red"), chip(c.held, "ps_rev_held", ""),
+      chip(c.waiting_supervisor, "ps_rev_wait_sup", ""), chip(c.waiting_owner, "ps_rev_wait_owner", "")
+    ]);
+  }
+
+  function reviewHead(rv) {
+    var h = P.h, t = P.t;
+    if (!rv.period) return null;
+    return h("p", { class: "ps-sum-label", text: t("ps_period", { start: dayWords(rv.period.start), end: dayWords(rv.period.end, true) }) });
+  }
+
+  function reviewView() {
+    var h = P.h, t = P.t, rv = V.s.review;
+    var out = [reviewHead(rv), counts(rv.counts), h("p", { class: "pay-note", text: t(rv.role === "office" ? "ps_rev_office" : "ps_rev_lead") })];
+    if (!rv.lines.length) out.push(h("p", { class: "pay-body ps-empty", text: t("ps_rev_empty") }));
+    else out.push(h("div", { class: "ps-lines" }, rv.lines.map(function (l) { return lineCard(l, { review: true, person: true }); })));
+    return out;
+  }
+
+  function auditList(c) {
+    var h = P.h, t = P.t;
+    return h("ol", { class: "ps-audit" }, c.audit.map(function (a) {
+      var what = a.field ? t("ps_audit_change", { field: t("ps_field_" + a.field), old: fieldValueWords(a.field, a.old), new: fieldValueWords(a.field, a.new) }) : "";
+      return h("li", null, [
+        h("p", { class: "ps-audit-head", text: t("ps_audit_" + a.event) + " · " + a.actor_name + " (" + t("ps_role_" + (ROLES.indexOf(a.role) !== -1 ? a.role : "cleaner")) + ")" }),
+        h("p", { class: "ps-corr-meta", text: momentWords(a.at) }),
+        what ? h("p", { class: "ps-corr-meta", text: what }) : null,
+        a.reason ? h("p", { class: "ps-corr-meta", text: t("ps_rev_reason", { reason: a.reason }) }) : null
+      ]);
+    }));
+  }
+
+  function finalView() {
+    var h = P.h, t = P.t, rv = V.s.review;
+    var byLine = {};
+    rv.lines.forEach(function (l) { byLine[l.line_id] = l; });
+    var waiting = rv.lines.filter(function (l) { return l.correction && l.can_approve; });
+    var out = [reviewHead(rv), h("p", { class: "pay-body", text: t("ps_final_lead") })];
+    if (!waiting.length) out.push(h("p", { class: "pay-body ps-empty", text: t("ps_final_empty") }));
+    else out.push(h("div", { class: "ps-lines" }, waiting.map(function (l) { return lineCard(l, { review: true, person: true }); })));
+    out.push(h("h2", { class: "ps-h2", text: t("ps_audit_title") }));
+    if (!rv.corrections.length) out.push(h("p", { class: "pay-note", text: t("ps_audit_empty") }));
+    rv.corrections.slice().reverse().forEach(function (c) {
+      var l = byLine[c.line_id];
+      out.push(h("section", { class: "ps-auditcard" }, [
+        h("p", { class: "ps-person", text: c.person_name + (l ? " · " + dayWords(l.date) + " · " + (l.property || "") : "") }),
+        h("p", { class: "ps-corr-meta", text: c.correction_id }),
+        auditList(c)
+      ]));
+    });
+    return out;
+  }
+
+  function statements() {
+    var h = P.h, t = P.t, s = V.s;
+    if (s.form) return formView();
+    var out = [];
+    if (s.note) out.push(h("div", { role: s.note.kind === "error" ? "alert" : "status" }, P.msgBox(s.note.kind === "error" ? "error" : "info", s.note.kind === "error" ? "alert" : "check", t(s.note.key))));
+    var owner = !!(s.review && s.role === "owner");
+    if (s.loading && !s.stmt && !owner) {
+      out.push(h("div", { role: "status" }, P.msgBox("wait", "clock", t("ps_loading"))));
+      return out;
+    }
+    if (s.error && !s.stmt && !owner) {
+      out.push(P.msgBox("error", "alert", t(s.error)));
+      out.push(button(t("pay_retry"), function () { s.error = null; s.loading = true; P.render(); load(); }));
+      return out;
+    }
+    // The owner gets only the owner tabs, Final approval first; no "My pay" (Cristy, Dec 17, 2026).
+    var tabs = owner ? [["final", "ps_tab_final"], ["review", "ps_tab_review"]] : [["mine", "ps_tab_mine"]];
+    if (!owner && s.review) tabs.push(["review", "ps_tab_review"]);
+    if (tabs.length > 1) {
+      out.push(h("div", { class: "ps-tabs", role: "tablist" }, tabs.map(function (tb) {
+        var badge = tb[0] === "review" ? s.review.counts.red : tb[0] === "final" ? s.review.counts.waiting_owner : 0;
+        return h("button", {
+          type: "button", role: "tab", class: "ps-tab", "aria-selected": s.tab === tb[0] ? "true" : "false",
+          on: { click: function () { s.tab = tb[0]; s.note = null; s.reject = null; P.render(); } }
+        }, [h("span", { text: t(tb[1]) }), badge ? h("span", { class: "ps-tab-badge", text: String(badge) }) : null]);
+      })));
+    }
+    var view = s.tab === "review" && s.review ? reviewView() : owner || (s.tab === "final" && s.review) ? finalView() : mineView();
+    out.push(h("div", { class: "ps-body", role: tabs.length > 1 ? "tabpanel" : null, "aria-busy": s.loading ? "true" : null }, view));
+    out.push(h("button", { type: "button", class: "link-btn pay-link", disabled: s.loading, on: { click: function () { load(); P.render(); } } },
+      [P.icon("refresh"), h("span", { text: t("ps_refresh") })]));
+    return out;
+  }
+
   function body() {
     var t = P.t, h = P.h;
     switch (V.step) {
@@ -270,19 +792,15 @@
       }
       case "open":
         if (!V.checked) root.setTimeout(check, 0);
-        return [
-          h("div", { class: "pay-open" }, [
-            h("span", { class: "pay-open-icon", "aria-hidden": "true" }, P.icon("lock")),
-            h("h2", { class: "pay-head", text: t("pay_open_head") }),
-            h("p", { class: "pay-body", text: t("pay_open_body") })
-          ]),
-          h("p", { class: "pay-note", text: t("pay_open_until", { time: timeOf(V.exp) }) }),
+        if (!V.s) { V.s = blankStatements(); root.setTimeout(load, 0); }
+        return statements().concat([
+          h("p", { class: "pay-note ps-lockline", text: t("pay_open_until", { time: timeOf(V.exp).replace(/\.$/, "") }) }),
           button(t("pay_lock_now"), function () { relock(null); }),
           h("button", {
             type: "button", class: "link-btn pay-link", disabled: V.busy,
             on: { click: function () { wipe(); V.msg = null; V.step = "change"; P.render(); } }
           }, t("pay_change_link"))
-        ];
+        ]);
     }
     return [];
   }

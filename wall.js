@@ -1,19 +1,23 @@
-/* CCC Team Portal "Team wall" screen (0.5.0), lazily loaded with wall_i18n.js and wall.css.
- * Contract: CleanerPortal_design/wall/WALL_SPEC.md.
+/* CCC Team Portal "Team wall" screen (0.5.0, Instagram style on branch teamwall-ig), lazily loaded
+ * with wall_i18n.js and wall.css. Contract: docs/API.md section 18 and CleanerPortal_design/wall/WALL_SPEC.md.
+ * Plan: docs/team-wall/instagram-redesign-plan.md.
  *
- * What this screen is: one feed the whole company sees, newest first, with a region filter and
- * tappable hashtags. Barbecues, gatherings, a team at the end of a hard week.
+ * What this screen is: one feed the whole company sees, newest first, like Instagram: a face and a
+ * name on top of every post, then the photo, video or GIF, then the caption, the comments and when.
+ * Tapping a face or a name opens that person's page: their picture, name, region and a grid of what
+ * they posted. A region filter and tappable hashtags, as before.
  *
  * The rules it keeps:
- *   * NO SOCIAL GRAPH. Nothing here asks who may see a post, because everyone may. The region
- *     chips are a filter, not a permission. That is Cristy's decision and it is also why this file
- *     has no follow, no friend and no private anything.
- *   * The rules screen is read once before a person's first post, and it is kept on the phone by
- *     person id, so a shared phone asks the next person too.
- *   * Photos go through the Messages bundle's own pipeline (CCCMsg.prepareWallPhoto since 0.5.4,
- *     the same decode and JPEG path with the wall's own sizes), asked for only when somebody
- *     actually attaches one. The feed shows the full picture, never a stretched thumbnail.
- *   * Nothing about a post is written to phone storage. These phones are shared.
+ *   * NO SOCIAL GRAPH. A person's page is a filter by person, like the region chips are a filter by
+ *     region. No follow, no follower, no count of either, anywhere.
+ *   * The rules screen is read once before a person's first post, kept on the phone by person id, so
+ *     a shared phone asks the next person too.
+ *   * Nothing about a post, a comment, a face or a video is written to phone storage. Everything the
+ *     wall fetches lives in memory and goes on sign out. These phones are shared.
+ *   * Every new piece follows its switch from the backend (comments_on, video_on, gif_on, avatars_on),
+ *     so the live wall does not change until the office types on.
+ *   * The security policy allows no inline style, so colours are classes and sizes are set through
+ *     the element's style object, never a style attribute in markup.
  *   * It needs no dashboard, so a failing dashboard cannot stop it.
  */
 (function (root) {
@@ -22,6 +26,11 @@
   var P = null, V = null;
   var doc = root.document;
   var SEEN_RULES = "ccc.wall.rules";          // the only thing kept, and it holds person ids only
+  var KEY = /^[a-f0-9]{20}$/;
+  // The backend's numbers (docs/API.md 18.7), checked here first so a phone never uploads what the
+  // backend would refuse. The backend checks again, because a phone can be lied to.
+  var LIM = { videoMs: 15000, videoBytes: 7000000, posterBytes: 250000, posterPx: 1280, squeezePx: 720,
+              gifBytes: 3000000, gifPx: 1280, comment: 300, note: 200, faces: 24 };
 
   var EMOJI = [
     { e: "❤️", k: "wall_react_heart" },
@@ -32,9 +41,13 @@
     { e: "💪", k: "wall_react_strong" }
   ];
 
+  /* In memory only, and dropped by reset(): faces by key, and the media of each post by number. */
+  var AV = {}, AVGONE = {}, avAsking = false;
+  var MEDIA = {};
+
   function blank() {
     return {
-      step: "list",        // list, rules, compose
+      step: "list",        // list, rules, compose, person
       items: [],
       more: false,
       busy: false,
@@ -44,11 +57,32 @@
       tag: "",
       canHide: false,
       photosOn: false,
-      draft: { text: "", photo: null, id: "" },
+      commentsOn: false,
+      videoOn: false,
+      gifOn: false,
+      avatarsOn: false,
+      me: null,
+      draft: emptyDraft(),
       photoBusy: false,
-      viewing: null                   // the one photo opened on its own, or null
+      viewing: null,       // the one photo opened on its own, or null
+      person: null,        // the person's page on screen, or null
+      sheet: null,         // the comments of one post, or null
+      report: null,        // the report being written, or null
+      // Division groups (docs/API.md 18.12): the switch, my groups, and the group tab on screen.
+      groupsOn: false,
+      groups: [],
+      group: "",           // "" is every post this person may see
+      reportsOpen: 0,      // the office only: reported things waiting (18.13)
+      admin: null,         // the office's groups screen, or null
+      review: null         // the office's reports screen, or null
     };
   }
+  function emptyDraft() { return { text: "", photo: null, media: null, id: "", audience: "" }; }
+
+  function t(k, p) { return P.t(k, p); }
+  function h(tag, a, kids) { return P.h(tag, a, kids); }
+  function style(el, prop, value) { el.style[prop] = value; return el; }
+  function lang() { return P.state.lang === "es" ? "es" : "en"; }
 
   /* ---- who has read the rules, on this phone, by person id ---- */
   function hasReadRules() {
@@ -69,23 +103,38 @@
   }
 
   /* ---- loading ---- */
+  function flags(res) {
+    V.canHide = !!res.can_hide;
+    V.photosOn = !!res.photos_on;
+    V.commentsOn = !!res.comments_on;
+    V.videoOn = !!res.video_on;
+    V.gifOn = !!res.gif_on;
+    V.avatarsOn = !!res.avatars_on;
+    if (res.me && typeof res.me === "object") V.me = res.me;
+    V.groupsOn = !!res.groups_on;
+    V.groups = Array.isArray(res.groups) ? res.groups : [];
+    if (typeof res.reports_open === "number") V.reportsOpen = res.reports_open;
+  }
+
   function load(more) {
     if (V.busy) return;
     V.busy = true;
     var body = { token: P.state.token };
     if (V.region) body.region = V.region;
     if (V.tag) body.tag = V.tag;
+    if (V.group) body.group = V.group;
     if (more && V.items.length) body.before_seq = V.items[V.items.length - 1].seq;
+    var mine = V;
     P.api("feed_list", body).then(function (res) {
+      if (V !== mine) return;
       V.busy = false;
       if (res.ok === true) {
         V.items = more ? V.items.concat(res.items || []) : (res.items || []);
         V.more = !!res.more;
-        V.canHide = !!res.can_hide;
-        V.photosOn = !!res.photos_on;
+        flags(res);
         V.ready = true;
         if (V.msg && V.msg.key === "wall_err_list") V.msg = null;
-        thumbs();
+        thumbs(V.items);
       } else {
         V.msg = { key: "wall_err_list", kind: "error" };
       }
@@ -95,25 +144,142 @@
 
   /* The thumbnails of whatever is on screen, in one call, after the words are already readable.
      A post is worth reading before its picture arrives, so this never blocks the list. */
-  function thumbs() {
-    var want = V.items.filter(function (it) { return it.photo && !it.photo.data_url; })
-                      .slice(0, 12).map(function (it) { return it.seq; });
+  function thumbs(items) {
+    var want = items.filter(function (it) { return it.photo && !it.photo.data_url && !it.photo.thumbAsked; })
+                    .slice(0, 12);
     if (!want.length) return;
-    P.api("feed_photo", { token: P.state.token, size: "thumb", seqs: want }).then(function (res) {
-      if (res.ok !== true || !res.photos) return;
-      var by = {};
-      res.photos.forEach(function (ph) { by[ph.seq] = ph; });
-      var changed = false;
-      V.items.forEach(function (it) {
-        if (it.photo && by[it.seq]) { it.photo.data_url = by[it.seq].data_url; changed = true; }
+    want.forEach(function (it) { it.photo.thumbAsked = true; });
+    P.api("feed_photo", { token: P.state.token, size: "thumb", seqs: want.map(function (it) { return it.seq; }) })
+      .then(function (res) {
+        if (!V || res.ok !== true || !res.photos) return;
+        var by = {};
+        res.photos.forEach(function (ph) { by[ph.seq] = ph; });
+        var changed = false;
+        allItems().forEach(function (it) {
+          if (it.photo && by[it.seq]) { it.photo.data_url = by[it.seq].data_url; changed = true; }
+        });
+        if (changed && !typing()) P.render();
       });
-      if (changed) P.render();
+  }
+
+  /* Every post the screen holds: the feed and the person's page, which can share a post. */
+  function allItems() {
+    var out = V.items.slice();
+    if (V.person) out = out.concat(V.person.items);
+    return out;
+  }
+
+  /* Somebody is writing in a box that a render would replace. Never redraw under them. */
+  function typing() {
+    var a = doc.activeElement;
+    return !!V && (V.step === "compose" || (!!a && /^(TEXTAREA|INPUT)$/.test(a.tagName) && !!a.closest && !!a.closest(".wl")));
+  }
+
+  /* ---- faces: a picture when there is one, else initials in the person's own colour ---- */
+
+  /* Six tones, every one of which holds white text in light and in dark. The tone comes from the
+     person's id, so somebody is always the same colour. It is set through the element's style
+     object: the site's security policy refuses a style attribute written as text, and allows this. */
+  var AVATAR_TONES = ["#1B175A", "#2E6F4E", "#8A3B12", "#6A2E6E", "#14506E", "#7A1F3D"];
+  var TONES = AVATAR_TONES.length;
+
+  function initials(name) {
+    var parts = String(name || "").trim().split(/\s+/);
+    var out = "";
+    for (var i = 0; i < parts.length && out.length < 2; i++) {
+      var c = parts[i].charAt(0);
+      if (c && c !== ".") out += c.toUpperCase();
+    }
+    return out || "?";
+  }
+
+  function avatarTone(id) {
+    var n = 0, str = String(id || "");
+    for (var i = 0; i < str.length; i++) n = (n * 31 + str.charCodeAt(i)) >>> 0;
+    return n % TONES;
+  }
+
+  function liveKey(k) { return V && V.avatarsOn && typeof k === "string" && KEY.test(k) && !AVGONE[k] ? k : ""; }
+
+  /* A round face. size is a class: s28, s36 (the default) or s96. */
+  function face(pid, name, key, size) {
+    var k = liveKey(key);
+    var a = h("span", { class: "wl-ava " + (size || "s36"), "aria-hidden": "true",
+                        "data-ini": initials(name), "data-avk": k && !AV[k] ? k : null });
+    style(a, "backgroundColor", AVATAR_TONES[avatarTone(pid)]);
+    paint(a, k);
+    return a;
+  }
+
+  function paint(a, k) {
+    while (a.firstChild) a.removeChild(a.firstChild);
+    if (k && AV[k]) {
+      a.appendChild(h("img", { src: AV[k], alt: "", decoding: "async" }));
+      a.classList.add("has-pic");
+    } else {
+      a.appendChild(doc.createTextNode(a.getAttribute("data-ini") || ""));
+    }
+  }
+
+  /* The faces on screen that are not in memory yet, 24 at a time, after the words are drawn. */
+  function askFaces() {
+    if (!V || !V.avatarsOn || avAsking || V.avPaused) return;
+    var keys = [];
+    Array.prototype.forEach.call(doc.querySelectorAll(".wl [data-avk]"), function (n) {
+      var k = n.getAttribute("data-avk");
+      if (k && !AV[k] && !AVGONE[k] && keys.indexOf(k) < 0 && keys.length < LIM.faces) keys.push(k);
     });
+    if (!keys.length) return;
+    avAsking = true;
+    var mine = V;
+    P.api("feed_avatars", { token: P.state.token, avatars: keys }).then(function (res) {
+      avAsking = false;
+      if (V !== mine) return;
+      if (res.ok !== true) {
+        // A limit or a failure leaves initials, which is still a readable wall. Not asked again.
+        V.avPaused = true;
+        return;
+      }
+      (res.photos || []).forEach(function (p) {
+        if (p && KEY.test(p.avatar) && typeof p.data_url === "string" && p.data_url.indexOf("data:image/jpeg;base64,") === 0) {
+          AV[p.avatar] = p.data_url;
+        }
+      });
+      keys.forEach(function (k) {
+        if (!AV[k]) AVGONE[k] = true;
+        Array.prototype.forEach.call(doc.querySelectorAll('.wl [data-avk="' + k + '"]'), function (a) {
+          a.removeAttribute("data-avk");
+          paint(a, AV[k] ? k : "");
+        });
+      });
+      askFaces();
+    });
+  }
+
+  /* ---- time ---- */
+  function ago(at) {
+    var ms = Date.parse(at || "");
+    if (!ms) return "";
+    var s = Math.max(0, (Date.now() - ms) / 1000);
+    if (s < 60) return t("wall_time_now");
+    if (s < 3600) return t("wall_time_min", { n: Math.floor(s / 60) });
+    if (s < 86400) return t("wall_time_h", { n: Math.floor(s / 3600) });
+    if (s < 7 * 86400) return t("wall_time_d", { n: Math.floor(s / 86400) });
+    var d = new Date(ms);
+    var opts = { month: "short", day: "numeric" };
+    if (d.getFullYear() !== new Date().getFullYear()) opts.year = "numeric";
+    try { return d.toLocaleDateString(lang() === "es" ? "es-US" : "en-US", opts); } catch (e) { return d.toDateString(); }
+  }
+  function when(at, cls) {
+    return h("time", { class: cls || "wl-time", datetime: String(at || ""), text: ago(at) });
+  }
+  function clock(ms) {
+    var s = Math.max(1, Math.round((Number(ms) || 0) / 1000));
+    return Math.floor(s / 60) + ":" + (s % 60 < 10 ? "0" : "") + (s % 60);
   }
 
   /* ---- the list ---- */
   function regionChips() {
-    var t = P.t, h = P.h;
     // The regions people have actually posted from, plus the reader's own, so the row is never
     // a list of places with nothing in them.
     var seen = {};
@@ -121,15 +287,71 @@
     if (P.state.person.region) seen[P.state.person.region] = true;
     if (V.region) seen[V.region] = true;
     var names = Object.keys(seen).sort();
-    var row = h("div", { class: "wl-chips", role: "group", "aria-label": t("wall_filter_label") });
+    var row = h("div", { class: "wl-chips wl-scroll", role: "group", "aria-label": t("wall_filter_label") });
     row.appendChild(chip("", t("wall_all")));
     names.forEach(function (n) { row.appendChild(chip(n, n)); });
+    return slide(row);
+  }
+
+  /* A row that scrolls sideways (the regions, the groups) runs to both edges of the screen and fades
+     out on the side that has more, so it never looks cut off. The fade is a class, set from where the
+     row is scrolled to, after each drawing and on every scroll. */
+  function slide(row) {
+    row.addEventListener("scroll", function () { fade(row); }, { passive: true });
     return row;
+  }
+  function fade(row) {
+    var more = row.scrollWidth - row.clientWidth;
+    row.classList.toggle("fade-l", more > 2 && row.scrollLeft > 2);
+    row.classList.toggle("fade-r", more > 2 && row.scrollLeft < more - 2);
+  }
+  function fadeAll() {
+    Array.prototype.forEach.call(doc.querySelectorAll(".wl .wl-scroll"), function (row) {
+      fade(row);
+      // The chosen one in view, so a tab picked off the edge does not stay half hidden.
+      var on = row.querySelector(".on");
+      if (on && !row.getAttribute("data-shown")) {
+        row.setAttribute("data-shown", "1");
+        if (on.offsetLeft + on.offsetWidth > row.clientWidth) row.scrollLeft = on.offsetLeft - 24;
+        fade(row);
+      }
+    });
+  }
+
+  function groupName(g) {
+    return !g ? "" : lang() === "es" ? (g.name_es || g.name_en || "") : (g.name_en || "");
+  }
+
+  /* Division groups (18.12): "All posts" and then each of my groups, as tabs over the wall. Only while
+     the switch is on and the person is in a group, so the live wall does not change until then. */
+  function groupTabs() {
+    if (!V.groupsOn || !V.groups.length) return null;
+    var row = h("div", { class: "wl-gtabs wl-scroll", role: "group", "aria-label": t("wall_groups_label") });
+    var tab = function (value, label) {
+      var on = V.group === value;
+      return h("button", { type: "button", class: "wl-gtab" + (on ? " on" : ""), "aria-pressed": on ? "true" : "false", text: label,
+        on: { click: function () { if (V.group === value) return; V.group = value; V.items = []; V.ready = false; load(false); P.render(); } } });
+    };
+    row.appendChild(tab("", t("wall_groups_all")));
+    V.groups.forEach(function (g) { row.appendChild(tab(g.group_id, groupName(g))); });
+    return slide(row);
+  }
+
+  /* The small label on a group post: who it is for. It sits inside the name button, whose own label a
+     screen reader reads instead, so the words for a screen reader go beside the button (groupSaid). */
+  function groupLabel(aud) {
+    if (!aud || !aud.group_id) return null;
+    return h("span", { class: "wl-glabel", "aria-hidden": "true" }, [
+      h("span", { class: "wl-glock" }), h("span", { text: groupName(aud) })
+    ]);
+  }
+  function groupSaid(aud) {
+    return aud && aud.group_id ? h("span", { class: "sr-only", text: t("wall_group_posted", { group: groupName(aud) }) }) : null;
   }
 
   function chip(value, label) {
     var on = V.region === value;
-    return P.h("button", {
+    return h("button", {
       type: "button", class: "wl-chip" + (on ? " on" : ""), "aria-pressed": on ? "true" : "false",
       text: label,
       on: { click: function () { V.region = value; V.items = []; V.ready = false; load(false); P.render(); } }
@@ -138,7 +360,6 @@
 
   function tagBar() {
     if (!V.tag) return null;
-    var t = P.t, h = P.h;
     return h("div", { class: "wl-tagbar" }, [
       h("span", { text: t("wall_showing_tag", { tag: V.tag }) }),
       h("button", {
@@ -150,16 +371,15 @@
 
   /* A post's words, with its hashtags made tappable. */
   function words(text) {
-    var h = P.h;
     var out = h("p", { class: "wl-text" });
-    var re = /#([0-9A-Za-z\u00C0-\u024F_]{1,30})/g;
+    var re = /#([0-9A-Za-zÀ-ɏ_]{1,30})/g;
     var at = 0, m;
     while ((m = re.exec(text)) !== null) {
       if (m.index > at) out.appendChild(doc.createTextNode(text.slice(at, m.index)));
       (function (tag) {
-        out.appendChild(P.h("button", {
+        out.appendChild(h("button", {
           type: "button", class: "wl-tag", text: "#" + tag,
-          on: { click: function () { V.tag = tag.toLowerCase(); V.items = []; V.ready = false; load(false); P.render(); } }
+          on: { click: function () { showTag(tag.toLowerCase()); } }
         }));
       })(m[1]);
       at = m.index + m[0].length;
@@ -168,22 +388,30 @@
     return out;
   }
 
+  function showTag(tag) {
+    V.tag = tag;
+    V.items = [];
+    V.ready = false;
+    V.step = "list";
+    V.person = null;
+    load(false);
+    P.render();
+  }
+
   /* The translation without the hashtags the post already shows above it, tappable and in colour.
-     Repeating them underneath in grey read like a mistake. Only tags that are on the post are
-     taken out, matched case insensitively, so a word the translator invented is never dropped and
-     a tag written inside a sentence leaves no double space behind it. */
+     Only tags that are on the post are taken out, matched case insensitively, so a word the
+     translator invented is never dropped and a tag inside a sentence leaves no double space. */
   function withoutTags(text, tags) {
     if (!tags || !tags.length) return text;
     var have = {};
-    tags.forEach(function (t) { have[String(t).toLowerCase()] = true; });
-    var out = String(text).replace(/#([0-9A-Za-z\u00C0-\u024F_]{1,30})/g, function (whole, tag) {
+    tags.forEach(function (x) { have[String(x).toLowerCase()] = true; });
+    var out = String(text).replace(/#([0-9A-Za-zÀ-ɏ_]{1,30})/g, function (whole, tag) {
       return have[tag.toLowerCase()] ? "" : whole;
     });
     return out.replace(/[ \t]{2,}/g, " ").replace(/\s+([.,;:!?])/g, "$1").trim();
   }
 
   function reactions(item) {
-    var h = P.h, t = P.t;
     var row = h("div", { class: "wl-reacts" });
     EMOJI.forEach(function (x) {
       var mine = (item.mine || []).indexOf(x.e) >= 0;
@@ -199,7 +427,22 @@
         n ? h("span", { class: "wl-n", text: String(n) }) : null
       ]));
     });
+    // The speech bubble, Instagram's comment button, with how many there are.
+    if (V.commentsOn || item.comment_count) {
+      var n = item.comment_count || 0;
+      row.appendChild(h("button", {
+        type: "button", class: "wl-bubble",
+        "aria-label": n ? t("wall_comments_n", { n: n }) : t("wall_comment_add"),
+        on: { click: function () { openSheet(item, !n); } }
+      }, [bubbleIcon(), n ? h("span", { class: "wl-n", text: String(n) }) : null]));
+    }
     return row;
+  }
+
+  function bubbleIcon() {
+    var i = P.icon("chat");
+    i.setAttribute("class", "wl-ico");
+    return i;
   }
 
   function react(item, emoji) {
@@ -219,71 +462,48 @@
     P.api("feed_react", { token: P.state.token, seq: item.seq, emoji: emoji });
   }
 
-  /* The round initials beside a name. A feed row carries no profile picture and adding one would be
-     a backend change, so two letters in a circle stand in. The colour comes from the person's id,
-     so somebody is always the same colour and nobody has to be told which one is theirs. Six tones,
-     every one of which holds white text in light and in dark. */
-  var AVATAR_TONES = ["#1B175A", "#2E6F4E", "#8A3B12", "#6A2E6E", "#14506E", "#7A1F3D"];
-
-  function initials(name) {
-    var parts = String(name || "").trim().split(/\s+/);
-    var out = "";
-    for (var i = 0; i < parts.length && out.length < 2; i++) {
-      var c = parts[i].charAt(0);
-      if (c && c !== ".") out += c.toUpperCase();
-    }
-    return out || "?";
+  /* A face or a name that opens the person's page. People's pages come with faces, behind
+     wall_avatars: with it off nothing here is a button and the wall is the one that is live today. */
+  function toPerson(tag, cls, pid, name, kids) {
+    if (!V.avatarsOn) return h(tag === "button" ? "span" : tag, { class: cls + " wl-plain" }, kids);
+    return h("button", {
+      type: "button", class: cls, "aria-label": t("wall_person_open", { name: name }),
+      on: { click: function () { openPerson(pid, name); } }
+    }, kids);
   }
 
-  function avatarTone(id) {
-    var n = 0, str = String(id || "");
-    for (var i = 0; i < str.length; i++) n = (n * 31 + str.charCodeAt(i)) >>> 0;
-    return AVATAR_TONES[n % AVATAR_TONES.length];
+  /* Who posted it: face, name and region, one button that opens their page. */
+  function head(item) {
+    var kids = [
+      toPerson("button", "wl-whobtn", item.person_id, item.display_name, [
+        face(item.person_id, item.display_name, item.avatar),
+        h("span", { class: "wl-who" }, [
+          h("span", { class: "wl-name", text: item.display_name }),
+          item.region ? h("span", { class: "wl-region", text: item.region }) : null,
+          groupLabel(item.audience)
+        ])
+      ]),
+      groupSaid(item.audience)
+    ];
+    // Anybody may report somebody else's post to the office. It came with comments, so it follows
+    // that switch: with comments off the wall looks exactly as it does live.
+    if (V.commentsOn && !item.is_mine) {
+      kids.push(h("button", {
+        type: "button", class: "wl-dots", "aria-label": t("wall_report_post"),
+        on: { click: function (e) { openReport({ target: "post", seq: item.seq }, e.currentTarget); } }
+      }, [h("span", { "aria-hidden": "true", text: "⋯" })]));
+    }
+    return h("div", { class: "wl-head" }, kids);
   }
 
   function card(item) {
-    var h = P.h, t = P.t;
-    var lang = P.state.lang === "es" ? "es" : "en";
-    var other = item.tr_text && item.tr_lang && item.tr_lang === lang
+    var other = item.tr_text && item.tr_lang && item.tr_lang === lang()
       ? withoutTags(item.tr_text, item.tags) : null;
+    var body = [head(item)];
 
-    // Who posted it, one thin line above the picture.
-    var body = [
-      h("div", { class: "wl-head" }, [
-        h("span", { class: "wl-ava", "aria-hidden": "true", text: initials(item.display_name),
-                    style: "background:" + avatarTone(item.person_id) }),
-        h("span", { class: "wl-who" }, [
-          h("span", { class: "wl-name", text: item.display_name }),
-          item.region ? h("span", { class: "wl-region", text: item.region }) : null
-        ])
-      ])
-    ];
-
-    /* THE PHOTOGRAPH IS THE POST: edge to edge, its own shape, and it opens when it is tapped. It
-       used to sit under the words at whatever size the box had left over. */
-    /* 0.5.4: the feed shows the full picture (2048 px for a new post), not the 320 px thumbnail.
-       Drawing the thumbnail across the whole phone is what made Cristy's post blurry. The thumbnail
-       now only holds the place, softened so it reads as loading, until the full one arrives. */
-    if (item.photo) {
-      var sharp = item.photo.full_url || "";
-      if (sharp || item.photo.data_url) {
-        body.push(h("button", {
-          type: "button", class: "wl-shot", "aria-label": t("wall_photo_open"),
-          "data-seq": String(item.seq),
-          on: { click: function () { openPhoto(item); } }
-        }, [
-          P.img(sharp || item.photo.data_url, t("wall_photo_alt", { name: item.display_name }),
-            sharp ? "wl-img" : "wl-img wl-soft",
-            h("span", { class: "wl-gone", text: t("wall_photo_gone") }))
-        ]));
-      } else {
-        // Still on its way. It holds its place so the words do not jump when it lands.
-        body.push(h("div", { class: "wl-shot wl-shot-wait" }, [
-          h("span", { class: "wl-gone wl-wait", role: "img",
-                      "aria-label": t("wall_photo_alt", { name: item.display_name }) })
-        ]));
-      }
-    }
+    /* THE PHOTOGRAPH, THE VIDEO OR THE GIF IS THE POST: edge to edge, its own shape. */
+    var media = mediaBlock(item);
+    if (media) body.push(media);
 
     body.push(reactions(item));
 
@@ -292,6 +512,10 @@
     if (item.text) caption.push(words(item.text));
     if (other) caption.push(h("p", { class: "wl-tr", text: other }));
     if (caption.length) body.push(h("div", { class: "wl-cap" }, caption));
+
+    var talk = commentsPreview(item);
+    if (talk) body.push(talk);
+    body.push(when(item.at));
 
     if (V.canHide) {
       body.push(h("div", { class: "wl-admin" }, [
@@ -303,82 +527,258 @@
     }
     /* A post with no picture is still a note, so it keeps a box to sit in. One with a picture does
        not: the picture is its own edge. */
-    return h("li", { class: "wl-card" + (item.photo ? " wl-haspic" : " wl-note") }, body);
+    return h("li", { class: "wl-card" + (item.photo || item.media ? " wl-haspic" : " wl-note"), "data-card": String(item.seq) }, body);
   }
 
-  /* ---- the photograph, opened ---- */
-
-  /* ---- the full picture, for the feed and the viewer (0.5.4) ----
-     The feed used to carry only thumbnails, 320 px, which look soft blown up to the width of a
-     phone, and the full one was fetched only when a photo was tapped. Now the full one (2048 px for
-     a post from a 0.5.4 phone, 1600 px before) is fetched for each post as it comes near the
-     screen, one at a time, so scrolling past twenty posts never asks for twenty pictures at once and
-     a post nobody scrolls to costs nothing. Each post is asked for once. A rate limit stops the
-     fetching and leaves the thumbnails, which is still a readable wall. */
-  var fullQueue = [];      // posts waiting for their full picture, nearest first
-  var fullNow = null;      // the post whose full picture is on its way
-  var watcher = null;      // the IntersectionObserver over the photos on screen
-
-  function wantFull(item, first) {
-    if (!V || !item || !item.photo || item.photo.full_url) return;
-    if (item === fullNow) return;
-    var at = fullQueue.indexOf(item);
-    if (at >= 0) {
-      if (!first) return;
-      fullQueue.splice(at, 1);
-    } else if (item.photo.fullAsked && !first) {
-      return;
+  /* The newest two comments under the caption, one line each, and the way to all of them. */
+  function commentsPreview(item) {
+    var n = item.comment_count || 0;
+    var list = item.comments || [];
+    if (!n && !V.commentsOn) return null;
+    var kids = [];
+    if (n > list.length) {
+      kids.push(h("button", { type: "button", class: "wl-allc", text: t("wall_comments_all", { n: n }),
+                              on: { click: function () { openSheet(item, false); } } }));
     }
-    item.photo.fullAsked = true;
-    if (first) fullQueue.unshift(item); else fullQueue.push(item);
-    pumpFull();
+    list.forEach(function (c) {
+      kids.push(h("p", { class: "wl-c1" }, [
+        toPerson("button", "wl-cname", c.person_id, c.display_name, [doc.createTextNode(c.display_name)]),
+        doc.createTextNode(" " + c.text)
+      ]));
+    });
+    if (V.commentsOn) {
+      kids.push(h("button", { type: "button", class: "wl-addc", text: t("wall_comment_add"),
+                              on: { click: function () { openSheet(item, true); } } }));
+    }
+    return h("div", { class: "wl-talk" }, kids);
   }
 
-  function pumpFull() {
-    if (fullNow || !V || V.fullPaused) return;
-    var item = fullQueue.shift();
-    if (!item) return;
-    fullNow = item;
+  /* ---- the media of a post ---- */
+  /* A video or a GIF keeps its own shape up to 4 by 5, the tallest a post goes on Instagram. A phone
+     video is 9 by 16, which drawn full width is a screen and a half of one post. So an upright one is
+     held to 4 by 5 and shown WHOLE, nothing cropped, on a soft blurred copy of its own poster, the
+     way the big apps show it: no black bars, and nobody's head cut off. The same before and while it
+     plays, so tapping play does not change the picture's frame. */
+  function isTall(w, hgt) { return w > 0 && hgt > 0 && hgt / w > 1.25; }
+  function shape(el, w, hgt) {
+    style(el, "aspectRatio", w > 0 && hgt > 0 && !isTall(w, hgt) ? w + " / " + hgt : "4 / 5");
+    return el;
+  }
+  /* The blurred backdrop of an upright clip, or nothing when it is not upright or not here yet. */
+  function backdrop(src, w, hgt) {
+    return src && isTall(w, hgt) ? h("img", { class: "wl-bg", src: src, alt: "", "aria-hidden": "true" }) : null;
+  }
+
+  function mediaBlock(item) {
+    if (item.photo) return photoBlock(item);
+    var m = item.media;
+    if (!m) return null;
+    var M = MEDIA[item.seq] || (MEDIA[item.seq] = {});
+    var name = item.display_name;
+    var tall = isTall(m.w, m.h) ? " wl-tall" : "";
+    if (m.type === "gif") {
+      var alt = t("wall_gif_alt", { name: name });
+      return shape(h("div", { class: "wl-shot wl-media wl-gif" + tall, "data-seq": String(item.seq), "data-kind": "gif" }, [
+        backdrop(M.file, m.w, m.h),
+        M.file ? h("img", { class: "wl-img wl-fit", src: M.file, alt: alt })
+               : h("span", { class: "wl-gone wl-wait", role: "img", "aria-label": alt }),
+        h("span", { class: "wl-badge", "aria-hidden": "true", text: "GIF" })
+      ]), m.w, m.h);
+    }
+    // A video: its poster and a play button until it is tapped, then the player itself. The player
+    // is one element kept for the whole visit, so a redraw (a reaction, a thumbnail arriving) moves
+    // it rather than starting it over.
+    if (M.el && M.playing) {
+      return shape(h("div", { class: "wl-shot wl-media wl-playing" + tall }, [backdrop(M.poster, m.w, m.h), M.el]), m.w, m.h);
+    }
+    var label = t("wall_video_play", { name: name, len: clock(m.ms) });
+    return shape(h("button", {
+      type: "button", class: "wl-shot wl-media wl-video" + tall, "data-seq": String(item.seq), "data-kind": m.poster ? "poster" : null,
+      "aria-label": label, on: { click: function () { play(item); } }
+    }, [
+      backdrop(M.poster, m.w, m.h),
+      M.poster ? h("img", { class: "wl-img wl-fit", src: M.poster, alt: "" }) : h("span", { class: "wl-gone wl-dark" }),
+      M.busy ? h("span", { class: "wl-play" }, [h("span", { class: "spinner", "aria-hidden": "true" })])
+             : h("span", { class: "wl-play", "aria-hidden": "true" }, [h("span", { class: "wl-tri" })]),
+      h("span", { class: "wl-badge", "aria-hidden": "true", text: clock(m.ms) })
+    ]), m.w, m.h);
+  }
+
+  function photoBlock(item) {
+    /* 0.5.4: the feed shows the full picture (2048 px for a new post), not the 320 px thumbnail.
+       The thumbnail only holds the place, softened so it reads as loading, until the full one arrives. */
+    var sharp = item.photo.full_url || "";
+    if (sharp || item.photo.data_url) {
+      return h("button", {
+        type: "button", class: "wl-shot", "aria-label": t("wall_photo_open"),
+        "data-seq": String(item.seq), "data-kind": "full",
+        on: { click: function () { openPhoto(item); } }
+      }, [
+        P.img(sharp || item.photo.data_url, t("wall_photo_alt", { name: item.display_name }),
+          sharp ? "wl-img" : "wl-img wl-soft",
+          h("span", { class: "wl-gone", text: t("wall_photo_gone") }))
+      ]);
+    }
+    // Still on its way. It holds its place so the words do not jump when it lands.
+    return shape(h("div", { class: "wl-shot wl-shot-wait" }, [
+      h("span", { class: "wl-gone wl-wait", role: "img",
+                  "aria-label": t("wall_photo_alt", { name: item.display_name }) })
+    ]), item.photo.w, item.photo.h);
+  }
+
+  /* Base64 to a Blob URL, so a video plays from memory and the long string can go at once. */
+  function blobUrl(dataUrl) {
+    var comma = dataUrl.indexOf(",");
+    var mime = dataUrl.slice(5, dataUrl.indexOf(";"));
+    var bin = root.atob(dataUrl.slice(comma + 1));
+    var bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return root.URL.createObjectURL(new Blob([bytes], { type: mime }));
+  }
+
+  /* Nothing is downloaded for a video until somebody taps play, and nothing plays by itself. */
+  function play(item) {
+    var M = MEDIA[item.seq] || (MEDIA[item.seq] = {});
+    if (M.busy) return;
+    if (M.file) return startVideo(item, M);
+    M.busy = true;
+    P.render();
     var mine = V;
-    P.api("feed_photo", { token: P.state.token, size: "full", seqs: [item.seq] }).then(function (res) {
-      fullNow = null;
-      if (V !== mine) return;                       // signed out or reset while it was coming
-      var got = res.ok === true && res.photos && res.photos[0];
-      if (got) item.photo.full_url = got.data_url;
-      else if (res.error && res.error.code === "RATE_LIMITED") V.fullPaused = true;
-      if (V.viewing && V.viewing.seq === item.seq) {
-        V.viewing.url = item.photo.full_url || null;
-        V.viewing.busy = false;
+    P.api("feed_media", { token: P.state.token, seq: item.seq, part: "file" }).then(function (res) {
+      if (V !== mine) return;
+      M.busy = false;
+      var got = res.ok === true && res.media && typeof res.media.data_url === "string" &&
+                /^data:video\/(mp4|quicktime);base64,/.test(res.media.data_url) ? res.media.data_url : "";
+      if (got) {
+        try { M.file = blobUrl(got); } catch (e) { M.file = ""; }
       }
-      // Never redraw under somebody typing: the compose box is a new node after a render.
-      if (V.step !== "compose") P.render();
-      pumpFull();
+      if (M.file) return startVideo(item, M);
+      V.msg = { key: res.error && res.error.code === "RATE_LIMITED" ? "wall_err_views" : "wall_err_play", kind: "error" };
+      P.render();
     });
   }
 
-  /* After each drawing of the list: watch the photos on screen and ask for each one's full picture
-     when it comes within about a screen of being seen. Without IntersectionObserver, ask for all of
-     them in order, which is what the queue is for. */
+  var watchingRoute = false;
+  function startVideo(item, M) {
+    if (!watchingRoute) {
+      // Leaving the wall for another screen never calls back into this file, so the route change
+      // is what tells a playing video it has gone.
+      watchingRoute = true;
+      root.addEventListener("hashchange", function () { root.setTimeout(stopHidden, 0); });
+    }
+    if (!M.el) {
+      var v = doc.createElement("video");
+      v.className = "wl-vid";
+      v.controls = true;
+      v.playsInline = true;
+      v.setAttribute("playsinline", "");
+      v.preload = "auto";
+      if (M.poster) v.poster = M.poster;
+      v.setAttribute("aria-label", t("wall_video_alt", { name: item.display_name }));
+      v.addEventListener("error", function () {
+        M.playing = false;
+        if (V) { V.msg = { key: "wall_err_play", kind: "error" }; P.render(); }
+      });
+      v.src = M.file;
+      M.el = v;
+    }
+    M.playing = true;
+    P.render();
+    var p = M.el.play && M.el.play();
+    if (p && p.catch) p.catch(function () { /* the controls are there to start it by hand */ });
+    if (M.el.focus) M.el.focus();
+  }
+
+  /* ---- the full picture, posters and GIFs, fetched as each comes near the screen (0.5.4) ----
+     One at a time, so scrolling past twenty posts never asks for twenty files at once and a post
+     nobody scrolls to costs nothing. Each is asked for once. A rate limit stops the fetching and
+     leaves what is already there, which is still a readable wall. */
+  var queue = [];          // {item, kind}, nearest first
+  var now = null;          // the one on its way
+  var watcher = null;      // the IntersectionObserver over the media on screen
+
+  function asked(item, kind) {
+    if (kind === "full") return !!item.photo && (!!item.photo.full_url || !!item.photo.fullAsked);
+    var M = MEDIA[item.seq] || (MEDIA[item.seq] = {});
+    return kind === "gif" ? (!!M.file || !!M.gifAsked) : (!!M.poster || !!M.posterAsked);
+  }
+  function markAsked(item, kind, on) {
+    if (kind === "full") { item.photo.fullAsked = on; return; }
+    MEDIA[item.seq][kind === "gif" ? "gifAsked" : "posterAsked"] = on;
+  }
+
+  function want(item, kind, first) {
+    if (!V || !item) return;
+    if (kind === "full" && (!item.photo || item.photo.full_url)) return;
+    if (now && now.item === item && now.kind === kind) return;
+    var at = -1;
+    queue.forEach(function (q, i) { if (q.item === item && q.kind === kind) at = i; });
+    if (at >= 0) {
+      if (!first) return;
+      queue.splice(at, 1);
+    } else if (asked(item, kind) && !first) {
+      return;
+    }
+    markAsked(item, kind, true);
+    var entry = { item: item, kind: kind };
+    if (first) queue.unshift(entry); else queue.push(entry);
+    pump();
+  }
+
+  function pump() {
+    if (now || !V || V.fullPaused) return;
+    var entry = queue.shift();
+    if (!entry) return;
+    now = entry;
+    var mine = V, item = entry.item, kind = entry.kind;
+    var call = kind === "full"
+      ? P.api("feed_photo", { token: P.state.token, size: "full", seqs: [item.seq] })
+      : P.api("feed_media", { token: P.state.token, seq: item.seq, part: kind === "gif" ? "file" : "poster" });
+    call.then(function (res) {
+      now = null;
+      if (V !== mine) return;                       // signed out or reset while it was coming
+      if (kind === "full") {
+        var got = res.ok === true && res.photos && res.photos[0];
+        if (got) item.photo.full_url = got.data_url;
+        if (V.viewing && V.viewing.seq === item.seq) {
+          V.viewing.url = item.photo.full_url || null;
+          V.viewing.busy = false;
+        }
+      } else {
+        var url = res.ok === true && res.media && typeof res.media.data_url === "string" ? res.media.data_url : "";
+        var ok = kind === "gif" ? url.indexOf("data:image/gif;base64,") === 0 : url.indexOf("data:image/jpeg;base64,") === 0;
+        if (ok) MEDIA[item.seq][kind === "gif" ? "file" : "poster"] = url;
+      }
+      if (res.error && res.error.code === "RATE_LIMITED") V.fullPaused = true;
+      // Never redraw under somebody typing: the box is a new node after a render.
+      if (!typing()) P.render();
+      pump();
+    });
+  }
+
+  /* After each drawing: watch the media on screen and ask for each one when it comes within about a
+     screen of being seen. Without IntersectionObserver, ask for all of them in order. */
   function watchShots() {
-    if (!V || V.step !== "list") return;
+    if (!V || (V.step !== "list" && V.step !== "person")) return;
     if (watcher) { watcher.disconnect(); watcher = null; }
     var bySeq = {};
-    V.items.forEach(function (it) { bySeq[String(it.seq)] = it; });
-    var shots = Array.prototype.slice.call(doc.querySelectorAll(".wl-card .wl-shot[data-seq]"))
+    allItems().forEach(function (it) { bySeq[String(it.seq)] = it; });
+    var shots = Array.prototype.slice.call(doc.querySelectorAll(".wl [data-seq][data-kind]"))
       .filter(function (el) {
         var it = bySeq[el.getAttribute("data-seq")];
-        return it && it.photo && !it.photo.full_url && !it.photo.fullAsked;
+        return it && !asked(it, el.getAttribute("data-kind"));
       });
     if (!shots.length) return;
+    var go = function (el) { want(bySeq[el.getAttribute("data-seq")], el.getAttribute("data-kind")); };
     if (!root.IntersectionObserver) {
-      shots.forEach(function (el) { wantFull(bySeq[el.getAttribute("data-seq")]); });
+      shots.forEach(go);
       return;
     }
     watcher = new root.IntersectionObserver(function (entries) {
       entries.forEach(function (en) {
         if (!en.isIntersecting) return;
         if (watcher) watcher.unobserve(en.target);
-        wantFull(bySeq[en.target.getAttribute("data-seq")]);
+        go(en.target);
       });
     }, { rootMargin: "800px 0px" });
     shots.forEach(function (el) { watcher.observe(el); });
@@ -386,44 +786,57 @@
 
   function stopFull() {
     if (watcher) { watcher.disconnect(); watcher = null; }
-    fullQueue = [];
-    fullNow = null;
+    queue = [];
+    now = null;
+  }
+
+  /* ---- dialogs: the opened photo, the comments and the report. Escape closes the top one ---- */
+  var onEscape = null;
+  function listenEscape() {
+    if (onEscape) return;
+    onEscape = function (e) {
+      if (e.key !== "Escape" && e.key !== "Esc") return;
+      if (!V) return;
+      e.preventDefault();
+      if (V.report) closeReport();
+      else if (V.viewing) closePhoto();
+      else if (V.sheet) closeSheet();
+    };
+    doc.addEventListener("keydown", onEscape);
+  }
+  function quietEscape() {
+    if (onEscape && V && !V.viewing && !V.sheet && !V.report) {
+      doc.removeEventListener("keydown", onEscape);
+      onEscape = null;
+    }
+  }
+  function focusLater(sel) {
+    root.setTimeout(function () {
+      var n = sel && (typeof sel === "string" ? doc.querySelector(sel) : sel);
+      if (n && n.isConnected && n.focus) n.focus();
+    }, 0);
   }
 
   /* Tapping a photo opens it on its own. If its full picture is already here it shows at once; if
      it is on its way the viewer waits for that one; otherwise it goes to the front of the queue. */
-  /* Escape closes the opened photo. The listener lives only while one is open, so nothing of the
-     wall's is left listening on a screen the person has walked away from. */
-  var onEscape = null;
-
   function openPhoto(item) {
     if (!item || !item.photo) return;
     V.viewing = { seq: item.seq, name: item.display_name,
                   url: item.photo.full_url || null, busy: !item.photo.full_url };
-    if (!onEscape) {
-      onEscape = function (e) {
-        if (e.key === "Escape" || e.key === "Esc") {
-          e.preventDefault();
-          closePhoto();
-        }
-      };
-      doc.addEventListener("keydown", onEscape);
-    }
+    listenEscape();
     P.render();
     if (item.photo.full_url) return;
     // Tapped on purpose, so it is asked for even after a rate limit or a failed try.
     V.fullPaused = false;
-    if (item !== fullNow && fullQueue.indexOf(item) < 0) item.photo.fullAsked = false;
-    wantFull(item, true);
+    var inQueue = queue.some(function (q) { return q.item === item && q.kind === "full"; });
+    if (!(now && now.item === item) && !inQueue) item.photo.fullAsked = false;
+    want(item, "full", true);
   }
 
   function closePhoto() {
     var seq = V.viewing && V.viewing.seq;
     V.viewing = null;
-    if (onEscape) {
-      doc.removeEventListener("keydown", onEscape);
-      onEscape = null;
-    }
+    quietEscape();
     P.render();
     // Put the keyboard back on the photo that was opened, not at the top of the page.
     var back = seq && doc.querySelector('.wl-card [data-seq="' + seq + '"]');
@@ -431,19 +844,14 @@
   }
 
   function photoViewer() {
-    var h = P.h, t = P.t;
     var v = V.viewing;
     var inner = v.url
       ? P.img(v.url, t("wall_photo_alt", { name: v.name }), "wl-big",
           h("span", { class: "wl-gone", text: t("wall_photo_gone") }))
       : h("div", { class: "wl-big-wait" },
           [v.busy ? P.loading(false) : h("span", { text: t("wall_photo_gone") })]);
-    var x = h("button", {
-      type: "button", class: "wl-x", "aria-label": t("wall_photo_close"),
-      on: { click: closePhoto }
-    }, [h("span", { "aria-hidden": "true", text: "\u00d7" })]);
-    // The keyboard goes into the viewer rather than being left on the page behind it.
-    root.setTimeout(function () { if (V && V.viewing && x.isConnected) x.focus(); }, 0);
+    var x = closeX(t("wall_photo_close"), closePhoto);
+    focusLater(x);
     return h("div", {
       class: "wl-viewer", role: "dialog", "aria-modal": "true", "aria-label": t("wall_photo_big"),
       tabindex: "-1",
@@ -452,11 +860,22 @@
     }, [x, inner]);
   }
 
+  function closeX(label, fn) {
+    return h("button", { type: "button", class: "wl-x", "aria-label": label, on: { click: fn } },
+      [h("span", { "aria-hidden": "true", text: "×" })]);
+  }
+
   function hide(item) {
-    if (!root.confirm(P.t("wall_hide_sure"))) return;
+    if (!root.confirm(t("wall_hide_sure"))) return;
     P.api("feed_hide", { token: P.state.token, seq: item.seq }).then(function (res) {
+      if (!V) return;
       if (res.ok === true) {
         V.items = V.items.filter(function (x) { return x.seq !== item.seq; });
+        if (V.person) {
+          V.person.items = V.person.items.filter(function (x) { return x.seq !== item.seq; });
+          if (V.person.open === item.seq) V.person.open = null;
+          if (V.person.head) V.person.head.posts = Math.max(0, (V.person.head.posts || 1) - 1);
+        }
         V.msg = { key: "wall_hidden", kind: "info" };
       } else {
         V.msg = { key: "wall_err_send", kind: "error" };
@@ -465,16 +884,857 @@
     });
   }
 
+  /* ---- comments: a sheet that slides up over the wall ---- */
+  function openSheet(item, write) {
+    V.sheet = { item: item, items: [], more: false, busy: true, ready: false, draft: "", id: "",
+                sending: false, note: null, write: !!write };
+    listenEscape();
+    P.render();
+    loadComments(false);
+  }
+
+  function closeSheet() {
+    var seq = V.sheet && V.sheet.item.seq;
+    V.sheet = null;
+    quietEscape();
+    P.render();
+    var back = seq && doc.querySelector('.wl-card[data-card="' + seq + '"] .wl-bubble');
+    if (back && back.focus) back.focus();
+  }
+
+  function loadComments(more) {
+    var S = V.sheet;
+    if (!S) return;
+    S.busy = true;
+    var body = { token: P.state.token, seq: S.item.seq };
+    if (more && S.items.length) body.after_cseq = S.items[S.items.length - 1].cseq;
+    P.api("feed_comments", body).then(function (res) {
+      if (!V || V.sheet !== S) return;
+      S.busy = false;
+      if (res.ok === true) {
+        S.items = more ? S.items.concat(res.items || []) : (res.items || []);
+        S.more = !!res.more;
+        S.ready = true;
+        if (typeof res.can_comment === "boolean") V.commentsOn = res.can_comment;
+        if (typeof res.count === "number") S.item.comment_count = res.count;
+      } else {
+        S.note = res.error && res.error.reason === "NOT_FOUND" ? "wall_err_gone" : "wall_err_comments";
+      }
+      redrawSheet();
+    });
+  }
+
+  /* The sheet's list is redrawn on its own when the box has something typed in it, so the box, the
+     caret and the keyboard stay where they are. Otherwise the whole screen is drawn again. */
+  function redrawSheet() {
+    var list = doc.querySelector(".wl-sheet .wl-clist-wrap");
+    var box = doc.querySelector(".wl-sheet .wl-cwrite");
+    if (list && box && doc.activeElement === box) {
+      list.parentNode.replaceChild(commentList(), list);
+      askFaces();
+      return;
+    }
+    P.render();
+  }
+
+  function commentList() {
+    var S = V.sheet;
+    var kids = [];
+    if (!S.ready && S.busy) kids.push(P.loading(false));
+    if (S.note) kids.push(h("div", { role: "alert" }, P.msgBox("error", "alert", t(S.note))));
+    if (S.ready && !S.items.length && !S.note) kids.push(h("p", { class: "wl-cnone", text: t("wall_comments_none") }));
+    if (S.items.length) {
+      var ul = h("ul", { class: "wl-clist" });
+      S.items.forEach(function (c) { ul.appendChild(commentRow(c)); });
+      kids.push(ul);
+    }
+    if (S.more) {
+      kids.push(h("button", { type: "button", class: "wl-linkbtn", text: t("wall_comments_more"),
+                              on: { click: function () { loadComments(true); } } }));
+    }
+    return h("div", { class: "wl-clist-wrap" }, kids);
+  }
+
+  function commentRow(c) {
+    var acts = [];
+    if (c.is_mine || V.canHide) {
+      acts.push(h("button", { type: "button", class: "wl-linkbtn wl-danger",
+        text: c.is_mine ? t("wall_comment_delete") : t("wall_hide"),
+        on: { click: function () { hideComment(c); } } }));
+    }
+    if (!c.is_mine && V.commentsOn) {
+      acts.push(h("button", { type: "button", class: "wl-linkbtn",
+        text: t("wall_report"),
+        on: { click: function (e) { openReport({ target: "comment", cseq: c.cseq }, e.currentTarget); } } }));
+    }
+    return h("li", { class: "wl-crow" }, [
+      toPerson("button", "wl-cface", c.person_id, c.display_name, [face(c.person_id, c.display_name, c.avatar, "s28")]),
+      h("div", { class: "wl-cbody" }, [
+        h("p", { class: "wl-cline" }, [h("span", { class: "wl-name", text: c.display_name }), doc.createTextNode(" " + c.text)]),
+        h("p", { class: "wl-cmeta" }, [when(c.at, "wl-ctime")].concat(acts))
+      ])
+    ]);
+  }
+
+  function sheetScreen() {
+    var S = V.sheet;
+    var kids = [
+      h("div", { class: "wl-sheet-head" }, [
+        h("h2", { id: "wl-sheet-title", text: t("wall_comments_title") }),
+        closeX(t("wall_comments_close"), closeSheet)
+      ]),
+      commentList()
+    ];
+    if (V.commentsOn) {
+      var left = h("p", { class: "wl-left", "aria-live": "polite" });
+      var count = function () {
+        var n = LIM.comment - S.draft.length;
+        left.textContent = n <= 50 ? t("wall_post_left", { n: n }) : "";
+      };
+      var box = h("textarea", {
+        class: "wl-cwrite", rows: "2", maxlength: String(LIM.comment),
+        placeholder: t("wall_comment_hint"), "aria-label": t("wall_comment_hint"),
+        on: { input: function (e) { S.draft = e.target.value; count(); } }
+      });
+      box.value = S.draft;
+      count();
+      kids.push(h("div", { class: "wl-cform" }, [
+        box,
+        h("button", { type: "button", class: "btn btn-primary wl-csend", disabled: S.sending ? true : null,
+                      text: S.sending ? t("wall_post_sending") : t("wall_comment_send"),
+                      on: { click: sendComment } })
+      ]), left);
+    } else {
+      kids.push(h("p", { class: "wl-cnone", text: t("wall_comments_off") }));
+    }
+    // The keyboard stays inside the sheet: on the box when there is something to write, else on
+    // the close button whenever a redraw has left it nowhere.
+    var wantBox = S.write && V.commentsOn;
+    S.write = false;
+    root.setTimeout(function () {
+      var a = doc.activeElement;
+      var n = wantBox ? doc.querySelector(".wl-sheet .wl-cwrite")
+        : (!a || a === doc.body ? doc.querySelector(".wl-sheet .wl-x") : null);
+      if (n && n.focus) n.focus();
+    }, 0);
+    return h("div", { class: "wl-scrim", on: { click: function (e) { if (e.target === e.currentTarget) closeSheet(); } } }, [
+      h("div", { class: "wl-sheet", role: "dialog", "aria-modal": "true", "aria-labelledby": "wl-sheet-title" }, kids)
+    ]);
+  }
+
+  function sendComment() {
+    var S = V.sheet;
+    if (!S || S.sending) return;
+    var box = doc.querySelector(".wl-sheet .wl-cwrite");
+    if (box) S.draft = box.value;
+    var text = S.draft.replace(/\s+/g, " ").trim();
+    if (!text) { if (box) box.focus(); return; }
+    if (!S.id) S.id = P.randomId();
+    S.sending = true;
+    S.note = null;
+    P.render();
+    P.api("feed_comment", { token: P.state.token, seq: S.item.seq, text: text, client_comment_id: S.id }).then(function (res) {
+      if (!V || V.sheet !== S) return;
+      S.sending = false;
+      if (res.ok === true) {
+        S.draft = "";
+        S.id = "";
+        if (res.comment && !res.repeated) {
+          S.items.push(res.comment);
+          var it = S.item;
+          it.comment_count = (it.comment_count || 0) + 1;
+          it.comments = (it.comments || []).concat([res.comment]).slice(-2);
+        }
+        S.write = true;
+      } else {
+        var r = res.error && res.error.reason;
+        S.note = r === "COMMENTS" ? "wall_err_comments_day" : r === "TOO_LONG" ? "wall_err_comment_long"
+          : r === "COMMENTS_OFF" ? "wall_comments_off" : r === "NOT_FOUND" ? "wall_err_gone" : "wall_err_send";
+        S.write = true;
+      }
+      P.render();
+    });
+  }
+
+  function hideComment(c) {
+    if (!root.confirm(t(c.is_mine ? "wall_comment_delete_sure" : "wall_hide_sure"))) return;
+    var S = V.sheet;
+    P.api("feed_comment_hide", { token: P.state.token, cseq: c.cseq }).then(function (res) {
+      if (!V || V.sheet !== S) return;
+      if (res.ok === true) {
+        S.items = S.items.filter(function (x) { return x.cseq !== c.cseq; });
+        var it = S.item;
+        if (!res.already) it.comment_count = Math.max(0, (it.comment_count || 1) - 1);
+        it.comments = (it.comments || []).filter(function (x) { return x.cseq !== c.cseq; });
+      } else {
+        S.note = "wall_err_send";
+      }
+      redrawSheet();
+    });
+  }
+
+  /* ---- report a post or a comment to the office ---- */
+  function openReport(what, opener) {
+    V.report = { target: what.target, seq: what.seq, cseq: what.cseq, note: "", busy: false, done: false, err: null, opener: opener || null };
+    listenEscape();
+    P.render();
+    focusLater(".wl-report textarea");
+  }
+
+  function closeReport() {
+    var back = V.report && V.report.opener;
+    V.report = null;
+    quietEscape();
+    P.render();
+    if (back && back.isConnected && back.focus) back.focus();
+  }
+
+  function reportScreen() {
+    var R = V.report;
+    var kids = [h("h2", { id: "wl-report-title", text: t(R.target === "post" ? "wall_report_post_q" : "wall_report_comment_q") })];
+    if (R.done) {
+      kids.push(h("p", { role: "status", text: t("wall_report_thanks") }));
+      kids.push(h("div", { class: "btn-row" }, [h("button", { type: "button", class: "btn btn-primary", text: t("wall_done"), on: { click: closeReport } })]));
+      focusLater(".wl-report .btn-primary");
+    } else {
+      kids.push(h("p", { class: "wl-intro", text: t("wall_report_body") }));
+      var box = h("textarea", { class: "wl-write", rows: "2", maxlength: String(LIM.note),
+        placeholder: t("wall_report_hint"), "aria-label": t("wall_report_hint"),
+        on: { input: function (e) { R.note = e.target.value; } } });
+      box.value = R.note;
+      kids.push(box);
+      if (R.err) kids.push(h("div", { role: "alert" }, P.msgBox("error", "alert", t(R.err))));
+      kids.push(h("div", { class: "btn-row" }, [
+        h("button", { type: "button", class: "btn btn-primary", disabled: R.busy ? true : null,
+                      text: R.busy ? t("wall_post_sending") : t("wall_report_send"), on: { click: sendReport } }),
+        h("button", { type: "button", class: "btn btn-secondary", text: t("wall_post_cancel"), on: { click: closeReport } })
+      ]));
+    }
+    return h("div", { class: "wl-scrim wl-mid", on: { click: function (e) { if (e.target === e.currentTarget) closeReport(); } } }, [
+      h("div", { class: "wl-sheet wl-report", role: "dialog", "aria-modal": "true", "aria-labelledby": "wl-report-title" }, kids)
+    ]);
+  }
+
+  function sendReport() {
+    var R = V.report;
+    if (!R || R.busy) return;
+    R.busy = true;
+    R.err = null;
+    P.render();
+    var body = { token: P.state.token, target: R.target, note: R.note.replace(/\s+/g, " ").trim() };
+    if (R.target === "post") body.seq = R.seq; else body.cseq = R.cseq;
+    P.api("feed_report", body).then(function (res) {
+      if (!V || V.report !== R) return;
+      R.busy = false;
+      if (res.ok === true) R.done = true;
+      else R.err = res.error && res.error.reason === "REPORTS" ? "wall_err_reports" : "wall_err_send";
+      P.render();
+    });
+  }
+
+  /* ---- a person's page: their face, name, region and a grid of what they posted ---- */
+  function openPerson(pid, name) {
+    if (!pid) return;
+    V.sheet = null;
+    V.report = null;
+    quietEscape();
+    V.person = { id: pid, name: name || "", head: null, items: [], more: false, busy: false, ready: false,
+                 open: null, err: null, pic: null, picNote: null };
+    V.step = "person";
+    P.render();
+    root.scrollTo(0, 0);
+    var mine = V.person;
+    P.api("feed_profile", { token: P.state.token, person_id: pid }).then(function (res) {
+      if (!V || V.person !== mine) return;
+      if (res.ok === true) {
+        mine.head = res;
+        if (typeof res.avatars_on === "boolean") V.avatarsOn = res.avatars_on;
+      } else {
+        mine.err = "wall_err_person";
+      }
+      P.render();
+    });
+    loadPerson(false);
+  }
+
+  function loadPerson(more) {
+    var W = V.person;
+    if (!W || W.busy) return;
+    W.busy = true;
+    var body = { token: P.state.token, person_id: W.id };
+    if (more && W.items.length) body.before_seq = W.items[W.items.length - 1].seq;
+    P.api("feed_list", body).then(function (res) {
+      if (!V || V.person !== W) return;
+      W.busy = false;
+      if (res.ok === true) {
+        W.items = more ? W.items.concat(res.items || []) : (res.items || []);
+        W.more = !!res.more;
+        W.ready = true;
+        flags(res);
+        thumbs(W.items);
+      } else {
+        W.err = "wall_err_person";
+      }
+      P.render();
+    });
+  }
+
+  function personScreen() {
+    var W = V.person;
+    var me = W.id === P.state.person.id;
+    var hd = W.head && W.head.person;
+    var name = hd ? hd.display_name : W.name;
+    var parts = [];
+    // The name is the page's own title (the heading at the top), so it is not said twice here.
+    var top = [face(W.id, name, hd ? hd.avatar : null, "s96"),
+      h("div", { class: "wl-pinfo" }, [
+        hd && hd.region ? h("p", { class: "wl-region", text: hd.region }) : null,
+        W.head ? h("p", { class: "wl-pcount", text: t(W.head.posts === 1 ? "wall_posts_one" : "wall_posts_n", { n: W.head.posts }) }) : null
+      ])];
+    parts.push(h("div", { class: "wl-phead" }, top));
+    if (me && V.avatarsOn) parts = parts.concat(myPicture(W));
+    if (!me && V.avatarsOn && V.canHide && hd && liveKey(hd.avatar)) {
+      parts.push(h("div", { class: "btn-row" }, [h("button", { type: "button", class: "btn btn-secondary wl-danger",
+        text: t("wall_pic_remove_other"), on: { click: function () { removePic(hd.avatar); } } })]));
+    }
+    if (W.err) parts.push(h("div", { role: "alert" }, P.msgBox("error", "alert", t(W.err))));
+    if (!W.ready && W.busy) {
+      parts.push(P.loading(false));
+      return parts;
+    }
+    if (W.open !== null) {
+      var item = W.items.filter(function (x) { return x.seq === W.open; })[0];
+      if (item) {
+        parts.push(h("button", { type: "button", class: "wl-linkbtn wl-gridback", text: t("wall_grid_back"),
+                                 on: { click: function () { var s = W.open; W.open = null; P.render(); focusLater('.wl-tile[data-tile="' + s + '"]'); } } }));
+        parts.push(h("ul", { class: "wl-list" }, [card(item)]));
+        return parts;
+      }
+      W.open = null;
+    }
+    if (W.ready && !W.items.length) {
+      parts.push(h("div", { class: "empty" }, [h("p", { text: t(me ? "wall_person_none_me" : "wall_person_none") })]));
+      return parts;
+    }
+    var grid = h("ul", { class: "wl-grid", "aria-label": t("wall_grid_label", { name: name }) });
+    W.items.forEach(function (it) { grid.appendChild(h("li", null, [tile(it)])); });
+    parts.push(grid);
+    if (W.more) {
+      parts.push(h("div", { class: "btn-row" }, [h("button", { type: "button", class: "btn btn-secondary", text: t("wall_more"),
+        on: { click: function () { loadPerson(true); } } })]));
+    }
+    return parts;
+  }
+
+  /* One square of the grid: the photo, the video's poster with a play mark, the GIF, or for a post
+     with no picture the first words on the brand colour. Tapping it opens the post. */
+  function tile(it) {
+    var kids = [], kind = null, M = MEDIA[it.seq] || {};
+    var label;
+    if (it.photo) {
+      var src = it.photo.data_url || it.photo.full_url;
+      if (src) kids.push(h("img", { src: src, alt: "" }));
+      label = t("wall_photo_alt", { name: it.display_name });
+    } else if (it.media && it.media.type === "video") {
+      kind = it.media.poster ? "poster" : null;
+      if (M.poster) kids.push(h("img", { src: M.poster, alt: "" }));
+      kids.push(h("span", { class: "wl-tmark", "aria-hidden": "true" }, [h("span", { class: "wl-tri" })]));
+      label = t("wall_video_alt", { name: it.display_name });
+    } else if (it.media && it.media.type === "gif") {
+      kind = "gif";
+      if (M.file) kids.push(h("img", { src: M.file, alt: "" }));
+      kids.push(h("span", { class: "wl-badge", "aria-hidden": "true", text: "GIF" }));
+      label = t("wall_gif_alt", { name: it.display_name });
+    } else {
+      kids.push(h("span", { class: "wl-ttext", text: String(it.text || "").slice(0, 90) }));
+      label = String(it.text || "").slice(0, 90);
+    }
+    return h("button", { type: "button", class: "wl-tile" + (it.photo || it.media ? "" : " wl-tnote"),
+      "data-tile": String(it.seq), "data-seq": kind ? String(it.seq) : null, "data-kind": kind,
+      "aria-label": t("wall_tile_open", { what: label, when: ago(it.at) }),
+      on: { click: function () { V.person.open = it.seq; P.render(); root.scrollTo(0, 0); } } }, kids);
+  }
+
+  /* Your own picture, on your own page (docs/API.md 18.11). The Messages bundle makes the 256 px
+     square, the same way it does for a Messages picture: decoded, the middle cropped, drawn through
+     a canvas so no location or camera data goes with it. */
+  function myPicture(W) {
+    var hd = W.head || {};
+    var k = liveKey(hd.person && hd.person.avatar);
+    var pic = W.pic;
+    var out = [h("p", { class: "wl-kept", text: t("wall_pic_rule") })];
+    if (hd.avatar_removed_by_office && !k) out.push(P.msgBox("info", "info", t("wall_pic_removed")));
+    if (W.picNote) out.push(h("div", { role: pic ? "alert" : "status" }, P.msgBox(W.picNote === "wall_pic_saved" ? "info" : "error",
+      W.picNote === "wall_pic_saved" ? "check" : "alert", t(W.picNote))));
+    if (pic && pic.b64) {
+      out.push(h("div", { class: "wl-picprev" }, [h("img", { src: "data:image/jpeg;base64," + pic.b64, alt: t("wall_pic_preview") })]));
+      out.push(h("div", { class: "btn-row" }, [
+        h("button", { type: "button", class: "btn btn-primary", disabled: pic.sending ? true : null,
+                      text: pic.sending ? t("wall_post_sending") : t("wall_pic_use"), on: { click: usePic } }),
+        h("button", { type: "button", class: "btn btn-secondary", text: t("wall_post_cancel"),
+                      on: { click: function () { if (!pic.sending) { W.pic = null; P.render(); } } } })
+      ]));
+      return out;
+    }
+    if (pic && pic.busy) out.push(P.loading(false));
+    var file = h("input", { type: "file", accept: "image/*", class: "wl-file", id: "wl_pfile",
+                            on: { change: function (e) { var f = e.target.files && e.target.files[0]; e.target.value = ""; pickPic(f); } } });
+    out.push(h("div", { class: "wl-photorow wl-picrow" }, [
+      file,
+      h("label", { class: "btn btn-secondary wl-filelabel", for: "wl_pfile", text: t(k ? "wall_pic_change" : "wall_pic_add") }),
+      k ? h("button", { type: "button", class: "wl-linkbtn wl-danger", text: t("wall_pic_remove"),
+                        on: { click: function () { removePic(null); } } }) : null
+    ]));
+    if (typeof hd.avatar_changes_left === "number" && hd.avatar_changes_left <= 1) {
+      out.push(h("p", { class: "wl-left", text: t("wall_pic_left", { n: hd.avatar_changes_left }) }));
+    }
+    return out;
+  }
+
+  function pickPic(f) {
+    var W = V.person;
+    if (!f || !W) return;
+    W.pic = { busy: true };
+    W.picNote = null;
+    P.render();
+    var done = function (b64) {
+      if (!V || V.person !== W) return;
+      W.pic = b64 ? { b64: b64, id: P.randomId() } : null;
+      if (!b64) W.picNote = "wall_pic_bad";
+      P.render();
+      focusLater(".wl-picprev + .btn-row .btn-primary");
+    };
+    var run = function () {
+      var M = root.CCCMsg;
+      if (!M || !M.makePic) return done(null);
+      M.makePic(f).then(done, function () { done(null); });
+    };
+    if (root.CCCMsg && root.CCCMsg.makePic) run(); else P.withMessages(run);
+  }
+
+  function usePic() {
+    var W = V.person, pic = W && W.pic;
+    if (!pic || !pic.b64 || pic.sending) return;
+    pic.sending = true;
+    P.render();
+    P.api("feed_avatar_set", { token: P.state.token, photo: pic.b64, client_req_id: pic.id }).then(function (res) {
+      if (!V || V.person !== W) return;
+      pic.sending = false;
+      if (res.ok === true && KEY.test(res.avatar || "")) {
+        AV[res.avatar] = "data:image/jpeg;base64," + pic.b64;
+        setMyFace(res.avatar);
+        if (W.head) {
+          W.head.avatar_removed_by_office = false;
+          if (typeof res.avatar_changes_left === "number") W.head.avatar_changes_left = res.avatar_changes_left;
+        }
+        W.pic = null;
+        W.picNote = "wall_pic_saved";
+      } else {
+        var r = res.error && res.error.reason;
+        W.picNote = r === "PROFILE" ? "wall_pic_limit" : r === "AVATARS_OFF" ? "wall_pic_off"
+          : res.error && res.error.code === "VALIDATION" ? "wall_pic_bad" : "wall_err_send";
+        if (r !== undefined && r !== "AVATARS_OFF" && res.error.code !== "NETWORK") W.pic = null;
+      }
+      P.render();
+    });
+  }
+
+  /* Your face, everywhere the screen already has it: the page, the feed, your comments. */
+  function setMyFace(key) {
+    var id = P.state.person.id;
+    if (V.me) V.me.avatar = key;
+    if (V.person && V.person.id === id && V.person.head && V.person.head.person) V.person.head.person.avatar = key;
+    allItems().forEach(function (it) {
+      if (it.person_id === id) it.avatar = key;
+      (it.comments || []).forEach(function (c) { if (c.person_id === id) c.avatar = key; });
+    });
+  }
+
+  function removePic(key) {
+    var W = V.person;
+    if (!root.confirm(t(key ? "wall_pic_remove_other_sure" : "wall_pic_remove_sure"))) return;
+    var body = { token: P.state.token };
+    if (key) body.avatar = key;
+    P.api("feed_avatar_remove", body).then(function (res) {
+      if (!V || V.person !== W) return;
+      if (res.ok === true) {
+        if (key) {
+          AVGONE[key] = true;
+          if (W.head && W.head.person) W.head.person.avatar = null;
+        } else {
+          setMyFace(null);
+          if (W.head && typeof W.head.avatar_changes_left === "number" && res.removed) {
+            W.head.avatar_changes_left = Math.max(0, W.head.avatar_changes_left - 1);
+          }
+        }
+        W.picNote = null;
+        V.msg = { key: "wall_pic_removed_done", kind: "info" };
+      } else {
+        W.picNote = res.error && res.error.reason === "PROFILE" ? "wall_pic_limit" : "wall_err_send";
+      }
+      P.render();
+    });
+  }
+
+  /* ---- the office: division groups (docs/API.md 18.12) ----
+     Create a group, rename it, close or open it, and add or remove people by name. The backend checks
+     that it is the office every time; this screen is only offered to the office. */
+  function openGroups() {
+    V.step = "groups";
+    V.admin = { busy: true, ready: false, groups: [], people: [], open: null, err: null, note: null,
+                newEn: "", newEs: "", find: "", sending: false, edit: null };
+    P.render();
+    root.scrollTo(0, 0);
+    var A = V.admin;
+    P.api("feed_groups", { token: P.state.token }).then(function (res) {
+      if (!V || V.admin !== A) return;
+      A.busy = false;
+      if (res.ok === true) {
+        A.ready = true;
+        A.groups = res.groups || [];
+        A.people = res.people || [];
+      } else {
+        A.err = "wall_err_groups";
+      }
+      P.render();
+    });
+  }
+
+  function adminGroup(id) {
+    return V.admin.groups.filter(function (g) { return g.group_id === id; })[0] || null;
+  }
+
+  /* One call that changes a group, and what the screen says after it. */
+  function groupCall(action, body, done) {
+    var A = V.admin;
+    if (A.sending) return;
+    A.sending = true;
+    A.err = null;
+    A.note = null;
+    P.render();
+    body.token = P.state.token;
+    P.api(action, body).then(function (res) {
+      if (!V || V.admin !== A) return;
+      A.sending = false;
+      if (res.ok === true && res.group) {
+        var g = res.group, at = -1;
+        A.groups.forEach(function (x, i) { if (x.group_id === g.group_id) at = i; });
+        if (at >= 0) A.groups[at] = g; else A.groups.push(g);
+        A.groups.sort(function (a, b) { return a.active !== b.active ? (a.active ? -1 : 1) : groupName(a).localeCompare(groupName(b)); });
+        V.stale = true;                       // the wall's tabs reload on the way back
+        if (done) done(g, res);
+      } else {
+        var r = res.error && res.error.reason;
+        A.err = r === "DUPLICATE" ? "wall_err_group_dup" : r === "NO_TEXT" ? "wall_err_group_name"
+          : r === "TOO_LONG" ? "wall_err_group_long" : r === "GROUPS_OFF" ? "wall_err_groups_off" : "wall_err_send";
+      }
+      P.render();
+    });
+  }
+
+  function createGroup() {
+    var A = V.admin;
+    var en = A.newEn.replace(/\s+/g, " ").trim(), es = A.newEs.replace(/\s+/g, " ").trim();
+    if (!en) { A.err = "wall_err_group_name"; P.render(); focusLater("#wl_gnew_en"); return; }
+    groupCall("feed_group_save", { name_en: en, name_es: es }, function (g) {
+      A.newEn = "";
+      A.newEs = "";
+      A.open = g.group_id;
+      A.edit = null;
+      A.note = "wall_group_made";
+      root.scrollTo(0, 0);
+    });
+  }
+
+  function personRow(p, button) {
+    return h("li", { class: "wl-prow" }, [
+      face(p.id, p.display_name, null, "s28"),
+      h("span", { class: "wl-pwho" }, [h("span", { class: "wl-name", text: p.display_name }),
+        p.region ? h("span", { class: "wl-region", text: p.region }) : null]),
+      button
+    ]);
+  }
+
+  /* The people who match what is typed and are not in the group yet. Redrawn on its own while typing,
+     so the box keeps the keyboard. */
+  function findList(g) {
+    var A = V.admin;
+    var q = A.find.trim().toLowerCase();
+    var inside = {};
+    (g.members || []).forEach(function (m) { inside[m.id] = true; });
+    var out = A.people.filter(function (p) {
+      return !inside[p.id] && (!q || (p.display_name + " " + p.region).toLowerCase().indexOf(q) >= 0);
+    });
+    var kids = [];
+    if (!out.length) kids.push(h("p", { class: "wl-cnone", text: t(q ? "wall_group_find_none" : "wall_group_all_in") }));
+    var ul = h("ul", { class: "wl-plist" });
+    out.slice(0, q ? 30 : 12).forEach(function (p) {
+      ul.appendChild(personRow(p, h("button", { type: "button", class: "btn btn-secondary wl-small",
+        "aria-label": t("wall_group_add_aria", { name: p.display_name }), text: t("wall_group_add_btn"), disabled: A.sending ? true : null,
+        on: { click: function () { groupCall("feed_group_member", { group_id: g.group_id, person_id: p.id, op: "add" }); } } })));
+    });
+    if (out.length) kids.push(ul);
+    if (!q && out.length > 12) kids.push(h("p", { class: "wl-kept", text: t("wall_group_find_more", { n: out.length - 12 }) }));
+    return h("div", { class: "wl-findlist" }, kids);
+  }
+
+  function groupDetail(g) {
+    var A = V.admin;
+    var e = A.edit || (A.edit = { id: g.group_id, en: g.name_en, es: g.name_es === g.name_en ? "" : g.name_es });
+    var members = g.members || [];
+    var parts = [
+      h("div", { class: "wl-ghead" }, [
+        h("h2", { class: "wl-rules-head", text: groupName(g) }),
+        g.active ? null : h("span", { class: "wl-closed", text: t("wall_group_closed") })
+      ]),
+      h("p", { class: "wl-kept", text: t(members.length === 1 ? "wall_group_members_one" : "wall_group_members_n", { n: members.length }) })
+    ];
+    // The members, each with a way out.
+    parts.push(h("h3", { class: "wl-sub", text: t("wall_group_people") }));
+    if (!members.length) parts.push(h("p", { class: "wl-cnone", text: t("wall_group_none_people") }));
+    var ul = h("ul", { class: "wl-plist" });
+    members.forEach(function (m) {
+      ul.appendChild(personRow(m, h("button", { type: "button", class: "wl-linkbtn wl-danger",
+        "aria-label": t("wall_group_remove_aria", { name: m.display_name }), text: t("wall_group_remove_btn"), disabled: A.sending ? true : null,
+        on: { click: function () { groupCall("feed_group_member", { group_id: g.group_id, person_id: m.id, op: "remove" }); } } })));
+    });
+    if (members.length) parts.push(ul);
+    // Adding, by name.
+    parts.push(h("h3", { class: "wl-sub", text: t("wall_group_add") }));
+    var find = h("input", { type: "search", class: "wl-input", id: "wl_gfind", autocomplete: "off",
+      placeholder: t("wall_group_find"), "aria-label": t("wall_group_find"),
+      on: { input: function (ev) {
+        A.find = ev.target.value;
+        var old = doc.querySelector(".wl .wl-findlist");
+        if (old) old.parentNode.replaceChild(findList(adminGroup(g.group_id) || g), old);
+      } } });
+    find.value = A.find;
+    parts.push(find, findList(g));
+    // The name, and open or closed.
+    parts.push(h("h3", { class: "wl-sub", text: t("wall_group_name_head") }));
+    var en = h("input", { type: "text", class: "wl-input", id: "wl_gname_en", maxlength: "40",
+      on: { input: function (ev) { e.en = ev.target.value; } } });
+    en.value = e.en;
+    var es = h("input", { type: "text", class: "wl-input", id: "wl_gname_es", maxlength: "40",
+      on: { input: function (ev) { e.es = ev.target.value; } } });
+    es.value = e.es;
+    parts.push(h("label", { class: "wl-flabel", for: "wl_gname_en", text: t("wall_group_name_en") }), en,
+      h("label", { class: "wl-flabel", for: "wl_gname_es", text: t("wall_group_name_es") }), es,
+      h("div", { class: "btn-row" }, [h("button", { type: "button", class: "btn btn-secondary", disabled: A.sending ? true : null,
+        text: t("wall_group_save"), on: { click: function () {
+          var n = e.en.replace(/\s+/g, " ").trim();
+          if (!n) { A.err = "wall_err_group_name"; P.render(); return; }
+          groupCall("feed_group_save", { group_id: g.group_id, name_en: n, name_es: e.es.replace(/\s+/g, " ").trim() },
+            function () { A.edit = null; A.note = "wall_group_saved"; });
+        } } })]));
+    parts.push(h("p", { class: "wl-kept", text: t(g.active ? "wall_group_close_note" : "wall_group_closed_note") }));
+    parts.push(h("div", { class: "btn-row" }, [h("button", { type: "button",
+      class: "btn btn-secondary" + (g.active ? " wl-danger" : ""), disabled: A.sending ? true : null,
+      text: t(g.active ? "wall_group_close" : "wall_group_reopen"), on: { click: function () {
+        if (g.active && !root.confirm(t("wall_group_close_sure"))) return;
+        groupCall("feed_group_save", { group_id: g.group_id, active: !g.active },
+          function (saved) { A.note = saved.active ? "wall_group_opened" : "wall_group_closed_done"; });
+      } } })]));
+    return parts;
+  }
+
+  function groupsScreen() {
+    var A = V.admin;
+    var parts = [];
+    if (A.note) parts.push(h("div", { role: "status" }, P.msgBox("info", "check", t(A.note))));
+    if (A.err) parts.push(h("div", { role: "alert" }, P.msgBox("error", "alert", t(A.err))));
+    if (!A.ready) {
+      parts.push(A.busy ? P.loading(false) : null);
+      return parts;
+    }
+    var open = A.open && adminGroup(A.open);
+    if (open) return parts.concat(groupDetail(open));
+    parts.push(h("p", { class: "wl-intro", text: t(V.groupsOn ? "wall_groups_intro" : "wall_groups_intro_off") }));
+    // A new group.
+    var en = h("input", { type: "text", class: "wl-input", id: "wl_gnew_en", maxlength: "40",
+      on: { input: function (ev) { A.newEn = ev.target.value; } } });
+    en.value = A.newEn;
+    var es = h("input", { type: "text", class: "wl-input", id: "wl_gnew_es", maxlength: "40",
+      on: { input: function (ev) { A.newEs = ev.target.value; } } });
+    es.value = A.newEs;
+    parts.push(h("section", { class: "wl-rule wl-newgroup" }, [
+      h("h3", { text: t("wall_group_new") }),
+      h("label", { class: "wl-flabel", for: "wl_gnew_en", text: t("wall_group_name_en") }), en,
+      h("label", { class: "wl-flabel", for: "wl_gnew_es", text: t("wall_group_name_es") }), es,
+      h("div", { class: "btn-row" }, [h("button", { type: "button", class: "btn btn-primary", disabled: A.sending ? true : null,
+        text: A.sending ? t("wall_post_sending") : t("wall_group_create"), on: { click: createGroup } })])
+    ]));
+    // The groups, open first.
+    if (!A.groups.length) {
+      parts.push(h("p", { class: "wl-cnone", text: t("wall_group_empty") }));
+      return parts;
+    }
+    var ul = h("ul", { class: "wl-glist" });
+    A.groups.forEach(function (g) {
+      var n = g.count || 0;
+      ul.appendChild(h("li", null, [h("button", { type: "button", class: "wl-gitem",
+        on: { click: function () { A.open = g.group_id; A.edit = null; A.find = ""; A.note = null; A.err = null; P.render(); root.scrollTo(0, 0); } } }, [
+          h("span", { class: "wl-gname" }, [h("span", { class: "wl-name", text: groupName(g) }),
+            g.active ? null : h("span", { class: "wl-closed", text: t("wall_group_closed") })]),
+          h("span", { class: "wl-region", text: t(n === 1 ? "wall_group_members_one" : "wall_group_members_n", { n: n }) }),
+          h("span", { class: "wl-chev", "aria-hidden": "true", text: "›" })
+        ])]));
+    });
+    parts.push(ul);
+    return parts;
+  }
+
+  /* ---- the office: reported posts and comments (docs/API.md 18.13) ---- */
+  function openReports() {
+    V.step = "reports";
+    V.review = { busy: true, ready: false, items: [], err: null, note: null, doing: null, thumbs: {} };
+    P.render();
+    root.scrollTo(0, 0);
+    var R = V.review;
+    P.api("feed_reports", { token: P.state.token }).then(function (res) {
+      if (!V || V.review !== R) return;
+      R.busy = false;
+      if (res.ok !== true) { R.err = "wall_err_reports_list"; P.render(); return; }
+      R.ready = true;
+      R.items = res.items || [];
+      V.reportsOpen = R.items.length;
+      P.render();
+      // The photos of what was reported, small, in one call, so the office sees what it is judging.
+      var seqs = R.items.filter(function (i) { return i.post && i.post.photo && !i.already_down; })
+        .map(function (i) { return i.seq; }).filter(function (s, k, all) { return all.indexOf(s) === k; }).slice(0, 12);
+      if (!seqs.length) return;
+      P.api("feed_photo", { token: P.state.token, size: "thumb", seqs: seqs }).then(function (ph) {
+        if (!V || V.review !== R || ph.ok !== true) return;
+        (ph.photos || []).forEach(function (x) { R.thumbs[x.seq] = x.data_url; });
+        P.render();
+      });
+    });
+  }
+
+  function resolveReport(it, decision) {
+    var R = V.review;
+    if (R.doing) return;
+    if (decision === "down" && !it.already_down && !root.confirm(t("wall_hide_sure"))) return;
+    R.doing = it;
+    R.note = null;
+    R.err = null;
+    P.render();
+    var body = { token: P.state.token, target: it.target, decision: decision };
+    if (it.target === "post") body.seq = it.seq; else body.cseq = it.cseq;
+    P.api("feed_report_resolve", body).then(function (res) {
+      if (!V || V.review !== R) return;
+      R.doing = null;
+      if (res.ok === true) {
+        R.items = R.items.filter(function (x) { return x !== it; });
+        V.reportsOpen = R.items.length;
+        R.note = decision === "keep" ? "wall_reports_kept" : "wall_reports_downed";
+        if (decision === "down") V.stale = true;
+      } else {
+        R.err = "wall_err_send";
+      }
+      P.render();
+    });
+  }
+
+  function reportCard(it) {
+    var R = V.review;
+    var p = it.post || {}, c = it.comment;
+    var who = c ? c.display_name : p.display_name;
+    var kids = [h("div", { class: "wl-rhead" }, [
+      h("span", { class: "wl-name", text: t(c ? "wall_reports_comment" : "wall_reports_post", { name: who || "?" }) }),
+      groupLabel(p.audience), groupSaid(p.audience),
+      h("span", { class: "wl-region", text: ago(it.last_at) })
+    ])];
+    if (!c && R.thumbs[it.seq]) kids.push(h("img", { class: "wl-rthumb", src: R.thumbs[it.seq], alt: t("wall_photo_alt", { name: who }) }));
+    else if (!c && (p.photo || p.media)) {
+      kids.push(h("p", { class: "wl-kept", text: t(p.media === "video" ? "wall_reports_has_video" : p.media === "gif" ? "wall_reports_has_gif" : "wall_reports_has_photo") }));
+    }
+    var said = c ? c.text : p.text;
+    if (said) kids.push(h("blockquote", { class: "wl-rquote", text: said }));
+    if (c && p.text) kids.push(h("p", { class: "wl-kept", text: t("wall_reports_on", { name: p.display_name, text: p.text.slice(0, 80) }) }));
+    kids.push(h("p", { class: "wl-rcount", text: t(it.count === 1 ? "wall_reports_once" : "wall_reports_n", { n: it.count }) }));
+    var notes = h("ul", { class: "wl-rnotes" });
+    it.notes.forEach(function (n) {
+      notes.appendChild(h("li", null, [h("span", { class: "wl-name", text: n.display_name }),
+        doc.createTextNode(" " + (n.note || t("wall_reports_no_note")))]));
+    });
+    kids.push(notes);
+    var busy = !!R.doing;
+    if (it.already_down) {
+      kids.push(h("p", { class: "wl-kept", text: t("wall_reports_already") }));
+      kids.push(h("div", { class: "btn-row" }, [h("button", { type: "button", class: "btn btn-secondary", disabled: busy ? true : null,
+        text: t("wall_reports_clear"), on: { click: function () { resolveReport(it, "down"); } } })]));
+    } else {
+      kids.push(h("div", { class: "btn-row wl-rbtns" }, [
+        h("button", { type: "button", class: "btn btn-secondary", disabled: busy ? true : null, text: t("wall_reports_keep"),
+                      on: { click: function () { resolveReport(it, "keep"); } } }),
+        h("button", { type: "button", class: "btn btn-primary wl-btn-danger", disabled: busy ? true : null, text: t("wall_reports_down"),
+                      on: { click: function () { resolveReport(it, "down"); } } })
+      ]));
+    }
+    return h("li", { class: "wl-rcard" }, kids);
+  }
+
+  function reportsScreen() {
+    var R = V.review;
+    var parts = [h("p", { class: "wl-intro", text: t("wall_reports_intro") })];
+    if (R.note) parts.push(h("div", { role: "status" }, P.msgBox("info", "check", t(R.note))));
+    if (R.err) parts.push(h("div", { role: "alert" }, P.msgBox("error", "alert", t(R.err))));
+    if (!R.ready) {
+      if (R.busy) parts.push(P.loading(false));
+      return parts;
+    }
+    if (!R.items.length) {
+      parts.push(h("div", { class: "empty" }, [h("p", { class: "wl-none-title", text: t("wall_reports_none_title") }),
+        h("p", { text: t("wall_reports_none") })]));
+      return parts;
+    }
+    var ul = h("ul", { class: "wl-rlist" });
+    R.items.forEach(function (it) { ul.appendChild(reportCard(it)); });
+    parts.push(ul);
+    return parts;
+  }
+
+  /* The office's two tools, under the post button, for the office only. */
+  function officeRow() {
+    if (!V.canHide) return null;
+    var n = V.reportsOpen || 0;
+    return h("div", { class: "wl-office", role: "group", "aria-label": t("wall_office_tools") }, [
+      V.groupsOn ? h("button", { type: "button", class: "wl-otool", on: { click: openGroups } }, [
+        h("span", { class: "wl-oico wl-oico-g", "aria-hidden": "true" }), h("span", { text: t("wall_office_groups") })]) : null,
+      h("button", { type: "button", class: "wl-otool", "aria-label": n ? t("wall_office_reports_n", { n: n }) : t("wall_office_reports"),
+                    on: { click: openReports } }, [
+        h("span", { class: "wl-oico wl-oico-r", "aria-hidden": "true" }), h("span", { text: t("wall_office_reports") }),
+        n ? h("span", { class: "wl-count", "aria-hidden": "true", text: String(n) }) : null])
+    ]);
+  }
+
+  /* ---- the list screen ---- */
   function listScreen() {
-    var h = P.h, t = P.t;
+    var meRow = null;
+    var me = V.me || P.state.person;
+    if (me && me.id && V.avatarsOn) {
+      meRow = h("button", { type: "button", class: "wl-mebtn", on: { click: function () { openPerson(me.id, me.display_name); } } },
+        [face(me.id, me.display_name, me.avatar), h("span", { text: t("wall_my_page") })]);
+    }
     var parts = [
       h("p", { class: "wl-intro", text: t("wall_intro") }),
-      h("div", { class: "btn-row" }, [
+      h("div", { class: "btn-row wl-toprow" }, [
         h("button", {
-          type: "button", class: "btn-primary", text: t("wall_post_open"),
-          on: { click: function () { V.step = hasReadRules() ? "compose" : "rules"; P.render(); } }
-        })
+          type: "button", class: "btn btn-primary", text: t("wall_post_open"),
+          on: { click: function () {
+            // Writing from a group's tab starts the post to that group; it can still be changed.
+            if (!V.draft.text && !V.draft.photo && !V.draft.media) V.draft.audience = V.group;
+            V.step = hasReadRules() ? "compose" : "rules";
+            P.render();
+          } }
+        }),
+        meRow
       ]),
+      officeRow(),
+      groupTabs(),
+      // On a group's tab: what groups are for.
+      V.groupsOn && V.group ? h("p", { class: "wl-kept wl-gnote", text: t("wall_group_note") }) : null,
       regionChips(),
       tagBar()
     ];
@@ -485,7 +1745,7 @@
     if (!V.items.length) {
       parts.push(h("div", { class: "empty" }, [
         h("p", { class: "wl-none-title", text: t("wall_none_title") }),
-        h("p", { text: V.tag ? t("wall_none_tag") : (V.region ? t("wall_none_region") : t("wall_none_body")) })
+        h("p", { text: V.tag ? t("wall_none_tag") : V.region ? t("wall_none_region") : V.group ? t("wall_none_group") : t("wall_none_body") })
       ]));
       return parts;
     }
@@ -495,7 +1755,7 @@
     if (V.more) {
       parts.push(h("div", { class: "btn-row" }, [
         h("button", {
-          type: "button", class: "btn-secondary", text: t("wall_more"),
+          type: "button", class: "btn btn-secondary", text: t("wall_more"),
           on: { click: function () { load(true); } }
         })
       ]));
@@ -505,7 +1765,6 @@
 
   /* ---- the rules, once per person per phone ---- */
   function rulesScreen() {
-    var h = P.h, t = P.t;
     var blocks = [1, 2, 3, 4].map(function (n) {
       return h("section", { class: "wl-rule" + (n === 1 ? " first" : "") }, [
         h("h3", { text: t("wall_rules_" + n + "_head") }),
@@ -516,29 +1775,28 @@
       h("h2", { class: "wl-rules-head", text: t("wall_rules_head") }),
       h("p", { class: "wl-intro", text: t("wall_rules_intro") })
     ].concat(blocks).concat([
+      // The first rule, for video: a camera that pans passes a client's kitchen in one second.
+      V.videoOn ? h("p", { class: "wl-rule-video", text: t("wall_rules_video") }) : null,
       h("p", { class: "wl-kept", text: t("wall_rules_kept") }),
       h("div", { class: "btn-row" }, [
         h("button", {
-          type: "button", class: "btn-primary", text: t("wall_rules_ok"),
+          type: "button", class: "btn btn-primary", text: t("wall_rules_ok"),
           on: { click: function () { rememberRules(); V.step = "compose"; P.render(); } }
         })
       ])
     ]);
   }
 
-  /* ---- writing a post ---- */
+  /* ---- writing a post: words, and a photo, a video or a GIF ---- */
   function composeScreen() {
-    var h = P.h, t = P.t;
     var left = 1000 - V.draft.text.length;
-    /* The counter is kept and written to directly. It used to call P.render() on every input,
-       which rebuilds the whole screen (app.js render empties #app and redraws), so the textarea
-       was replaced after every letter and the caret went with it. Typing a word was impossible.
-       Messages has the same counter and never re-renders while somebody writes, and nothing else
-       on this screen depends on the text, so nothing else needs the render either. */
+    /* The counter is kept and written to directly. Rendering on every input rebuilt the textarea
+       after every letter and the caret went with it (found by Cristy, October 17, 2026). */
     var count = h("p", { class: "wl-left", text: t("wall_post_left", { n: left }) });
     var box = h("textarea", {
       class: "wl-write", rows: "5", maxlength: "1000",
-      placeholder: t("wall_post_hint"), "aria-label": t("wall_post_hint"),
+      placeholder: t(V.draft.audience ? "wall_post_hint_group" : "wall_post_hint"),
+      "aria-label": t(V.draft.audience ? "wall_post_hint_group" : "wall_post_hint"),
       on: { input: function (e) {
         V.draft.text = e.target.value;
         count.textContent = t("wall_post_left", { n: 1000 - V.draft.text.length });
@@ -546,56 +1804,136 @@
     });
     box.value = V.draft.text;
 
-    var photoRow = [];
-    if (V.photosOn) {
-      var file = h("input", {
-        type: "file", accept: "image/jpeg,image/png,image/heic,image/webp",
-        class: "wl-file", id: "wl_file",
-        on: { change: function (e) { pickPhoto(e.target.files && e.target.files[0]); } }
-      });
-      photoRow.push(file);
-      photoRow.push(h("label", {
-        class: "btn-secondary wl-filelabel", for: "wl_file",
-        text: V.draft.photo ? t("wall_post_photo_change") : t("wall_post_photo")
+    var row = [];
+    var has = V.draft.photo || V.draft.media;
+    var attach = function (id, accept, labelKey, changeKey, on, kind) {
+      if (!on) return;
+      var mineKind = kind === "photo" ? !!V.draft.photo : !!(V.draft.media && V.draft.media.type === kind);
+      if (has && !mineKind) return;          // one file per post: the others step aside
+      row.push(h("input", { type: "file", accept: accept, class: "wl-file", id: id,
+        on: { change: function (e) { var f = e.target.files && e.target.files[0]; e.target.value = ""; pick(kind, f); } } }));
+      row.push(h("label", { class: "btn btn-secondary wl-filelabel", for: id, text: t(mineKind ? changeKey : labelKey) }));
+    };
+    attach("wl_file", "image/jpeg,image/png,image/heic,image/webp", "wall_post_photo", "wall_post_photo_change", V.photosOn, "photo");
+    attach("wl_vfile", "video/mp4,video/quicktime,video/*", "wall_post_video", "wall_post_video_change", V.videoOn, "video");
+    attach("wl_gfile", "image/gif", "wall_post_gif", "wall_post_gif_change", V.gifOn, "gif");
+    if (has) {
+      row.push(h("button", {
+        type: "button", class: "wl-linkbtn", text: t(V.draft.photo ? "wall_post_photo_remove" : "wall_post_file_remove"),
+        on: { click: function () { keepText(); V.draft.photo = null; V.draft.media = null; P.render(); } }
       }));
-      if (V.draft.photo) {
-        photoRow.push(h("button", {
-          type: "button", class: "wl-linkbtn", text: t("wall_post_photo_remove"),
-          on: { click: function () { V.draft.photo = null; P.render(); } }
-        }));
-      }
     }
 
     return [
       h("h2", { class: "wl-rules-head", text: t("wall_post_head") }),
+      // A pointer, never a filter. A group post is coordination, so it steps aside.
+      V.draft.audience ? null : h("p", { class: "wl-intro wl-celebrate", text: t("wall_post_celebrate") }),
+      h("p", { class: "wl-remind", text: t("wall_post_remind") })
+    ].concat(audiencePicker(), [
       box,
       count,
-      photoRow.length ? h("div", { class: "wl-photorow" }, photoRow) : null,
-      V.photoBusy ? P.loading(false) : null,
+      preview(),
+      row.length ? h("div", { class: "wl-photorow" }, row) : null,
+      V.photoBusy ? h("p", { class: "wl-working", role: "status" }, [h("span", { class: "spinner", "aria-hidden": "true" }), " ",
+        t(V.photoBusy === "squeeze" ? "wall_video_squeezing" : V.photoBusy === "video" ? "wall_video_reading" : "wall_preparing")]) : null,
       h("div", { class: "btn-row" }, [
         h("button", {
-          type: "button", class: "btn-primary", disabled: V.busy ? "" : null,
+          type: "button", class: "btn btn-primary", disabled: V.busy || V.photoBusy ? true : null,
           text: V.busy ? t("wall_post_sending") : t("wall_post_send"),
           on: { click: send }
         }),
         h("button", {
-          type: "button", class: "btn-secondary", text: t("wall_post_cancel"),
-          on: { click: function () { V.draft = { text: "", photo: null, id: "" }; V.step = "list"; P.render(); } }
+          type: "button", class: "btn btn-secondary", text: t("wall_post_cancel"),
+          on: { click: function () { V.draft = emptyDraft(); V.photoBusy = false; V.step = "list"; V.msg = null; P.render(); } }
         })
       ])
+    ]);
+  }
+
+  /* Who sees this post (18.12): "Everybody" first, then my groups. Only while groups are on and the
+     person is in one, so the post screen is unchanged for everybody else. Three pieces straight on the
+     page rather than in a box of their own, so the row of choices can run to the screen's edges. */
+  function audiencePicker() {
+    if (!V.groupsOn || !V.groups.length) return [];
+    var d = V.draft;
+    if (d.audience && !V.groups.some(function (g) { return g.group_id === d.audience; })) d.audience = "";
+    var pick = function (value, label) {
+      var on = d.audience === value;
+      return h("button", { type: "button", class: "wl-chip" + (on ? " on" : ""), role: "radio", "aria-checked": on ? "true" : "false",
+        text: label, on: { click: function () { keepText(); d.audience = value; P.render(); focusLater('.wl-aud [aria-checked="true"]'); } } });
+    };
+    var row = h("div", { class: "wl-chips wl-scroll wl-aud", role: "radiogroup", "aria-labelledby": "wl-aud-label" },
+      [pick("", t("wall_audience_all"))].concat(V.groups.map(function (g) { return pick(g.group_id, groupName(g)); })));
+    var chosen = V.groups.filter(function (g) { return g.group_id === d.audience; })[0];
+    return [
+      h("p", { class: "wl-flabel wl-audlabel", id: "wl-aud-label", text: t("wall_audience_label") }),
+      slide(row),
+      h("p", { class: "wl-kept wl-audnote", "aria-live": "polite",
+               text: chosen ? t("wall_audience_group", { group: groupName(chosen) }) : t("wall_audience_everybody") })
     ];
+  }
+
+  /* What is attached, small, so the person sees what is going up. */
+  function preview() {
+    var d = V.draft;
+    if (d.photo && d.photo.thumb) {
+      return h("div", { class: "wl-attached" }, [h("img", { src: "data:image/jpeg;base64," + d.photo.thumb, alt: t("wall_attached_photo") })]);
+    }
+    if (d.media && d.media.type === "video") {
+      return h("div", { class: "wl-attached" }, [
+        h("img", { src: "data:image/jpeg;base64," + d.media.poster, alt: t("wall_attached_video", { len: clock(d.media.ms) }) }),
+        h("span", { class: "wl-badge", "aria-hidden": "true", text: clock(d.media.ms) })
+      ]);
+    }
+    if (d.media && d.media.type === "gif") {
+      return h("div", { class: "wl-attached" }, [h("img", { src: "data:image/gif;base64," + d.media.data, alt: t("wall_attached_gif") }),
+        h("span", { class: "wl-badge", "aria-hidden": "true", text: "GIF" })]);
+    }
+    return null;
+  }
+
+  /* Keep whatever is in the box before the screen is redrawn. The textarea is a new node after a
+     render, so anything typed and not yet stored would be lost. */
+  function keepText() {
+    var box = doc.querySelector(".wl-write");
+    if (box && V.step === "compose") V.draft.text = box.value;
+  }
+
+  function pick(kind, file) {
+    if (!file) return;
+    keepText();
+    V.msg = null;
+    if (kind === "photo") return pickPhoto(file);
+    var token = P.state.token, mine = V;
+    V.photoBusy = kind === "video" ? "video" : true;
+    P.render();
+    var job = kind === "video" ? prepareVideo(file, function () { if (V === mine) { V.photoBusy = "squeeze"; P.render(); } }) : prepareGif(file);
+    job.then(function (media) {
+      if (V !== mine || token !== P.state.token) return;
+      V.photoBusy = false;
+      V.draft.photo = null;
+      V.draft.media = media;
+      V.draft.id = "";
+      P.render();
+    }, function (e) {
+      if (V !== mine) return;
+      V.photoBusy = false;
+      V.msg = { key: e && /^wall_/.test(e.message) ? e.message : (kind === "gif" ? "wall_err_gif" : "wall_err_video_read"), kind: "error" };
+      P.render();
+    });
   }
 
   /* The Messages bundle owns the one photo pipeline. Asked for only when a photo is attached. */
   function pickPhoto(file) {
-    if (!file) return;
-    // Keep whatever is in the box before the screen is redrawn for the spinner. The textarea is a
-    // new node after a render, so anything typed and not yet stored would be lost here.
-    var box = doc.querySelector(".wl-write");
-    if (box) V.draft.text = box.value;
     V.photoBusy = true;
     P.render();
-    var done = function (ok) { V.photoBusy = false; if (!ok) V.msg = { key: "wall_err_send", kind: "error" }; P.render(); };
+    var mine = V;
+    var done = function (ok) {
+      if (V !== mine) return;
+      V.photoBusy = false;
+      if (!ok) V.msg = { key: "wall_err_send", kind: "error" };
+      P.render();
+    };
     // 0.5.4: the wall's own sizes (a sharp 2048 px picture plus the kept original). The chat sized
     // preparePhoto is only a fallback for a Messages bundle from before 0.5.4.
     var prep = function () {
@@ -604,7 +1942,11 @@
     };
     var run = function (fn) {
       fn(file).then(function (pair) {
-        V.draft.photo = pair; done(true);
+        if (V !== mine) return;
+        V.draft.photo = pair;
+        V.draft.media = null;
+        V.draft.id = "";
+        done(true);
       }).catch(function () { done(false); });
     };
     if (prep()) { run(prep()); return; }
@@ -614,9 +1956,228 @@
     });
   }
 
+  /* ---- video on the phone (docs/API.md 18.7, plan section 5) ----
+     1. The length is read from the file before anything is sent: over 15 seconds is refused here.
+     2. A poster frame is drawn through a canvas (so it carries no location) as a JPEG of at most
+        1280 px and 250,000 bytes.
+     3. Size. A clip of at most 7,000,000 bytes that every phone can play (an MP4) goes as it is.
+        A bigger clip, or an iPhone MOV (often HEVC, which many Android phones cannot play), is made
+        smaller on the phone: played into a 720 px canvas and recorded as an MP4 at about 2 Mbit a
+        second, which makes 15 seconds about 4 MB. That takes about as long as the clip itself. A
+        phone that cannot record MP4 (an older Android Chrome) cannot send a clip over 7 MB, and is
+        told so in plain words.
+     The backend measures the length again from the file's own bytes, because a phone can be lied to. */
+  function readB64(blob) {
+    return new Promise(function (ok, no) {
+      var r = new root.FileReader();
+      r.onload = function () { var s = String(r.result || ""); ok(s.slice(s.indexOf(",") + 1)); };
+      r.onerror = function () { no(new Error("wall_err_video_read")); };
+      r.readAsDataURL(blob);
+    });
+  }
+
+  function fail(key) { return Promise.reject(new Error(key)); }
+
+  function probe(url) {
+    return new Promise(function (ok, no) {
+      var v = doc.createElement("video");
+      var done = false;
+      var end = function (err) {
+        if (done) return;
+        done = true;
+        root.clearTimeout(timer);
+        if (err) { v.removeAttribute("src"); v.load(); no(new Error(err)); } else ok(v);
+      };
+      var timer = root.setTimeout(function () { end("wall_err_video_read"); }, 15000);
+      v.muted = true;
+      v.playsInline = true;
+      v.setAttribute("playsinline", "");
+      v.preload = "auto";
+      v.addEventListener("error", function () { end("wall_err_video_read"); });
+      var checked = function () {
+        if (isFinite(v.duration) && v.duration > LIM.videoMs / 1000) return end("wall_err_video_long");
+        if (!v.videoWidth || !v.videoHeight) return end("wall_err_video_read");
+        // A frame a little way in: the very first is often black.
+        var at = isFinite(v.duration) ? Math.min(0.5, v.duration / 3) : 0;
+        if (!at || Math.abs(v.currentTime - at) < 0.01) return end(null);
+        v.addEventListener("seeked", function () { end(null); }, { once: true });
+        v.currentTime = at;
+      };
+      v.addEventListener("loadeddata", function () {
+        // A clip recorded by a browser (MediaRecorder) says its length is Infinity until it has been
+        // read to the end. Asking for a moment far past the end makes the browser find the real one.
+        if (v.duration === Infinity) {
+          var found = function () {
+            if (v.duration === Infinity) return;
+            v.removeEventListener("durationchange", found);
+            checked();
+          };
+          v.addEventListener("durationchange", found);
+          v.currentTime = 1e101;
+          return;
+        }
+        checked();
+      }, { once: true });
+      v.src = url;
+    });
+  }
+
+  function jpegOf(source, w, hgt, maxBytes) {
+    var scale = Math.min(1, LIM.posterPx / Math.max(w, hgt));
+    var tries = [[scale, 0.82], [scale, 0.7], [scale, 0.58], [scale * 0.75, 0.7], [scale * 0.5, 0.7]];
+    var step = function (i) {
+      if (i >= tries.length) return fail("wall_err_video_read");
+      var cw = Math.max(1, Math.round(w * tries[i][0])), ch = Math.max(1, Math.round(hgt * tries[i][0]));
+      var cv = doc.createElement("canvas");
+      cv.width = cw;
+      cv.height = ch;
+      cv.getContext("2d").drawImage(source, 0, 0, cw, ch);
+      return new Promise(function (ok) { cv.toBlob(ok, "image/jpeg", tries[i][1]); }).then(function (b) {
+        if (!b) return fail("wall_err_video_read");
+        if (b.size > maxBytes) return step(i + 1);
+        return readB64(b).then(function (b64) { return { b64: b64, w: cw, h: ch }; });
+      });
+    };
+    return step(0);
+  }
+
+  function recMime() {
+    var MR = root.MediaRecorder;
+    if (!MR || !MR.isTypeSupported || !root.HTMLCanvasElement || !root.HTMLCanvasElement.prototype.captureStream) return "";
+    var all = ["video/mp4;codecs=avc1.42E01E,mp4a.40.2", "video/mp4;codecs=avc1", "video/mp4"];
+    for (var i = 0; i < all.length; i++) if (MR.isTypeSupported(all[i])) return all[i];
+    return "";
+  }
+
+  /* Plays the clip into a canvas and records it smaller. The sound goes into the recording through
+     the Web Audio API and not out of the speaker. Resolves an MP4 Blob, or rejects. */
+  function squeeze(url, dur) {
+    var mime = recMime();
+    if (!mime) return fail("wall_err_video_big");
+    return new Promise(function (ok, no) {
+      var v = doc.createElement("video"), ac = null, rec = null, stopped = false, chunks = [];
+      v.playsInline = true;
+      v.setAttribute("playsinline", "");
+      v.preload = "auto";
+      v.muted = true;
+      var timer = null;
+      var finish = function (err) {
+        if (stopped) return;
+        stopped = true;
+        root.clearTimeout(timer);
+        try { v.pause(); } catch (e) { /* gone */ }
+        if (err) {
+          try { if (rec && rec.state !== "inactive") rec.stop(); } catch (e) { /* gone */ }
+          if (ac && ac.close) ac.close();
+          return no(new Error(err));
+        }
+        if (rec && rec.state !== "inactive") rec.stop();
+      };
+      v.addEventListener("error", function () { finish("wall_err_video_read"); });
+      v.addEventListener("loadeddata", function () {
+        var s = Math.min(1, LIM.squeezePx / Math.max(v.videoWidth, v.videoHeight));
+        var cw = Math.round(v.videoWidth * s / 2) * 2, ch = Math.round(v.videoHeight * s / 2) * 2;
+        var cv = doc.createElement("canvas");
+        cv.width = cw;
+        cv.height = ch;
+        var g = cv.getContext("2d");
+        var stream = cv.captureStream(30);
+        try {
+          var AC = root.AudioContext || root.webkitAudioContext;
+          if (AC) {
+            ac = new AC();
+            var dest = ac.createMediaStreamDestination();
+            ac.createMediaElementSource(v).connect(dest);
+            dest.stream.getAudioTracks().forEach(function (tr) { stream.addTrack(tr); });
+            v.muted = false;
+            if (ac.resume) ac.resume();
+          }
+        } catch (e) {
+          v.muted = true;            // no sound in the copy rather than no copy
+        }
+        try {
+          rec = new root.MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 2000000, audioBitsPerSecond: 96000 });
+        } catch (e) {
+          return finish("wall_err_video_big");
+        }
+        rec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+        rec.onstop = function () {
+          if (ac && ac.close) ac.close();
+          stream.getTracks().forEach(function (tr) { tr.stop(); });
+          v.removeAttribute("src");
+          v.load();
+          if (!stopped) return;
+          ok(new Blob(chunks, { type: "video/mp4" }));
+        };
+        var draw = function () {
+          if (stopped) return;
+          g.drawImage(v, 0, 0, cw, ch);
+          if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(draw);
+          else root.requestAnimationFrame(draw);
+        };
+        v.addEventListener("ended", function () { finish(null); });
+        timer = root.setTimeout(function () { finish(null); }, dur * 1000 + 8000);
+        rec.start(1000);
+        var p = v.play();
+        draw();
+        if (p && p.catch) p.catch(function () { finish("wall_err_video_big"); });
+      }, { once: true });
+      v.src = url;
+    });
+  }
+
+  function prepareVideo(file, squeezing) {
+    var type = String(file.type || "").toLowerCase();
+    var name = String(file.name || "").toLowerCase();
+    if (!/^video\//.test(type) && !/\.(mp4|mov|m4v)$/.test(name)) return fail("wall_err_video_type");
+    var mov = type === "video/quicktime" || /\.mov$/.test(name);
+    var mp4 = type === "video/mp4" || /\.(mp4|m4v)$/.test(name);
+    var url = root.URL.createObjectURL(file);
+    var free = function () { root.URL.revokeObjectURL(url); };
+    var meta;
+    return probe(url).then(function (v) {
+      var dur = isFinite(v.duration) ? v.duration : 0;
+      meta = { w: v.videoWidth, h: v.videoHeight, ms: Math.round(dur * 1000) };
+      return jpegOf(v, v.videoWidth, v.videoHeight, LIM.posterBytes).then(function (poster) {
+        v.removeAttribute("src");
+        v.load();
+        meta.poster = poster;
+        // An MP4 that already fits goes as it is. A MOV is squeezed when this phone can, so an
+        // iPhone clip plays on an Android phone too; when it cannot, a MOV that fits still goes.
+        var asIs = file.size <= LIM.videoBytes && (mp4 || (mov && !recMime()));
+        if (asIs) return file;
+        if (!dur) return fail("wall_err_video_read");
+        squeezing();
+        return squeeze(url, dur);
+      });
+    }).then(function (blob) {
+      free();
+      if (blob.size > LIM.videoBytes) return fail("wall_err_video_big");
+      return readB64(blob);
+    }, function (e) { free(); throw e; }).then(function (b64) {
+      return { type: "video", data: b64, poster: meta.poster.b64, w: meta.poster.w, h: meta.poster.h, ms: meta.ms };
+    });
+  }
+
+  /* A GIF is checked by its header here as the backend does, so a refusal comes before the upload. */
+  function prepareGif(file) {
+    if (file.size > LIM.gifBytes) return fail("wall_err_gif_big");
+    return readB64(file).then(function (b64) {
+      var head = root.atob(b64.slice(0, 16));
+      var sig = head.slice(0, 6);
+      var w = head.charCodeAt(6) | (head.charCodeAt(7) << 8);
+      var hgt = head.charCodeAt(8) | (head.charCodeAt(9) << 8);
+      if ((sig !== "GIF87a" && sig !== "GIF89a") || !w || !hgt) return fail("wall_err_gif");
+      if (Math.max(w, hgt) > LIM.gifPx) return fail("wall_err_gif_big");
+      return { type: "gif", data: b64, w: w, h: hgt };
+    });
+  }
+
   function send() {
-    if (V.busy) return;
-    if (!V.draft.text.trim() && !V.draft.photo) {
+    if (V.busy || V.photoBusy) return;
+    keepText();
+    var d = V.draft;
+    if (!d.text.trim() && !d.photo && !d.media) {
       V.msg = { key: "wall_err_empty", kind: "error" };
       P.render();
       return;
@@ -624,34 +2185,55 @@
     V.busy = true;
     V.msg = null;
     P.render();
-    if (!V.draft.id) V.draft.id = P.randomId();
-    var body = { token: P.state.token, text: V.draft.text.trim(), client_post_id: V.draft.id };
-    if (V.draft.photo) {
-      body.photo = { full: V.draft.photo.full, thumb: V.draft.photo.thumb };
-      if (V.draft.photo.original) body.photo.original = V.draft.photo.original;
+    if (!d.id) d.id = P.randomId();
+    var body = { token: P.state.token, text: d.text.trim(), client_post_id: d.id };
+    if (d.audience && V.groupsOn) body.audience = d.audience;
+    if (d.photo) {
+      body.photo = { full: d.photo.full, thumb: d.photo.thumb };
+      if (d.photo.original) body.photo.original = d.photo.original;
+    } else if (d.media) {
+      body.media = d.media.type === "video" ? { type: "video", data: d.media.data, poster: d.media.poster }
+                                             : { type: "gif", data: d.media.data };
     }
+    var mine = V;
     P.api("feed_post", body).then(function (res) {
+      if (V !== mine) return;
       V.busy = false;
       if (res.ok === true) {
-        V.draft = { text: "", photo: null, id: "" };
+        // Back to a tab the new post is on: a post to everybody does not show under a group's tab.
+        if (V.group && V.group !== (body.audience || "")) V.group = "";
+        V.draft = emptyDraft();
         V.step = "list";
         V.items = [];
         V.ready = false;
         load(false);
       } else {
-        var reason = res.error && res.error.reason;
-        V.msg = {
-          key: reason === "TOO_LONG" ? "wall_err_long"
-            : reason === "POSTS" ? "wall_err_posts"
-            : reason === "PHOTOS" ? "wall_err_photos"
-            : reason === "PHOTOS_OFF" ? "wall_err_photo_off"
-            : reason === "NO_TEXT" ? "wall_err_empty"
-            : "wall_err_send",
-          kind: "error"
-        };
+        V.msg = { key: postError(res, !!d.media && d.media.type), kind: "error" };
       }
       P.render();
     });
+  }
+
+  function postError(res, mediaType) {
+    var e = res.error || {};
+    var r = e.reason;
+    if (e.field === "media") {
+      if (r === "TOO_LONG") return "wall_err_video_long";
+      if (r === "TOO_LARGE") return mediaType === "gif" ? "wall_err_gif_big" : "wall_err_video_big";
+      if (r === "HAS_LOCATION") return "wall_err_video_place";
+      if (r === "NOT_GIF" || r === "HAS_METADATA") return "wall_err_gif";
+      return "wall_err_video_read";
+    }
+    if (e.field === "audience") return "wall_err_group_gone";
+    return r === "TOO_LONG" ? "wall_err_long"
+      : r === "GROUPS_OFF" ? "wall_err_groups_off"
+      : r === "POSTS" ? "wall_err_posts"
+      : r === "PHOTOS" ? (mediaType ? "wall_err_files" : "wall_err_photos")
+      : r === "PHOTOS_OFF" ? "wall_err_photo_off"
+      : r === "VIDEO_OFF" ? "wall_err_video_off"
+      : r === "GIF_OFF" ? "wall_err_gif_off"
+      : r === "NO_TEXT" ? "wall_err_empty"
+      : "wall_err_send";
   }
 
   /* ---- the screen ---- */
@@ -660,31 +2242,94 @@
       V = blank();
       load(false);
     }
-    var h = P.h, t = P.t;
-    var body = V.step === "rules" ? rulesScreen() : V.step === "compose" ? composeScreen() : listScreen();
+    var office = V.canHide;
+    var body = V.step === "rules" ? rulesScreen() : V.step === "compose" ? composeScreen()
+      : V.step === "person" && V.person ? personScreen()
+      : V.step === "groups" && V.admin && office ? groupsScreen()
+      : V.step === "reports" && V.review && office ? reportsScreen() : listScreen();
     var back = V.step === "list"
       ? P.backButton("home")
       : h("button", {
           type: "button", class: "back-btn",
-          on: { click: function () { V.step = "list"; P.render(); } }
+          on: { click: function () {
+            if (V.step === "compose") keepText();
+            // Inside one group, back goes to the list of groups first.
+            if (V.step === "groups" && V.admin && V.admin.open) {
+              V.admin.open = null;
+              V.admin.edit = null;
+              V.admin.find = "";
+              V.admin.note = null;
+              V.admin.err = null;
+              P.render();
+              root.scrollTo(0, 0);
+              return;
+            }
+            V.step = "list";
+            V.person = null;
+            V.admin = null;
+            V.review = null;
+            V.msg = null;
+            // A group or a report changed on the office's screens: the wall is read again.
+            if (V.stale) { V.stale = false; V.items = []; V.ready = false; load(false); }
+            P.render();
+          } }
         }, [P.icon("chevronLeft"), h("span", { text: t("back") })]);
+
+    // The heading says where you are: a person's page carries their name, not "Team wall".
+    var title = t("wall_title");
+    if (V.step === "person" && V.person) {
+      var hd = V.person.head && V.person.head.person;
+      title = (hd && hd.display_name) || V.person.name || t("wall_person_title");
+    } else if (V.step === "groups" && V.admin) {
+      title = t("wall_groups_title");
+    } else if (V.step === "reports" && V.review) {
+      title = t("wall_reports_title");
+    }
 
     var page = h("div", { class: "wl wl-" + V.step }, [
       V.viewing ? photoViewer() : null,
-      h("div", { class: "page-head" }, [back, h("h1", { text: t("wall_title") })]),
-      /* The message, announced. P.msgBox takes (kind, icon, words), not an object: passing it the
-         object drew an empty grey box with nothing in it, which told the person nothing at all
-         (found by the browser harness before the wall ever went live, 0.5.0). role=alert so a
-         screen reader says it without being asked, the same as Messages does. */
+      V.sheet ? sheetScreen() : null,
+      V.report ? reportScreen() : null,
+      h("div", { class: "page-head" }, [back, h("h1", { text: title })]),
+      /* The message, announced. P.msgBox takes (kind, icon, words). role=alert so a screen reader
+         says it without being asked, the same as Messages does. */
       V.msg ? h("div", { role: "alert" }, P.msgBox(
                 V.msg.kind === "error" ? "error" : "info",
                 V.msg.kind !== "error" ? "info" : P.isOnline() ? "alert" : "wifiOff",
                 t(V.msg.key))) : null
     ]);
     body.forEach(function (n) { if (n) page.appendChild(n); });
-    // The page is on screen only after this returns, so the photos are watched on the next turn.
-    if (V.step === "list") root.setTimeout(watchShots, 0);
+    // The page is on screen only after this returns, so the media and faces are watched next turn.
+    root.setTimeout(function () {
+      stopHidden();
+      fadeAll();
+      if (V && (V.step === "list" || V.step === "person")) { watchShots(); askFaces(); }
+    }, 0);
     return page;
+  }
+
+  /* A player taken off the screen (another page, the person's grid, leaving the wall) keeps playing
+     its sound unless it is told to stop. Back to its poster, ready to play again. */
+  function stopHidden() {
+    Object.keys(MEDIA).forEach(function (s) {
+      var M = MEDIA[s];
+      if (M.el && M.playing && !M.el.isConnected) {
+        try { M.el.pause(); } catch (e) { /* gone */ }
+        M.playing = false;
+      }
+    });
+  }
+
+  function forget() {
+    Object.keys(MEDIA).forEach(function (s) {
+      var M = MEDIA[s];
+      if (M.el) { try { M.el.pause(); M.el.removeAttribute("src"); M.el.load(); } catch (e) { /* gone */ } }
+      if (M.file && M.file.indexOf("blob:") === 0) root.URL.revokeObjectURL(M.file);
+    });
+    MEDIA = {};
+    AV = {};
+    AVGONE = {};
+    avAsking = false;
   }
 
   root.CCCWall = {
@@ -697,18 +2342,30 @@
       if (!V) return null;
       return {
         step: V.step, items: V.items.length, region: V.region, tag: V.tag,
-        canHide: V.canHide, photosOn: V.photosOn, more: V.more,
-        viewing: V.viewing ? V.viewing.seq : null
+        canHide: V.canHide, photosOn: V.photosOn, commentsOn: V.commentsOn, videoOn: V.videoOn,
+        gifOn: V.gifOn, avatarsOn: V.avatarsOn, more: V.more,
+        viewing: V.viewing ? V.viewing.seq : null,
+        sheet: V.sheet ? V.sheet.item.seq : null,
+        report: V.report ? V.report.target : null,
+        person: V.person ? V.person.id : null,
+        groupsOn: V.groupsOn, groups: V.groups.length, group: V.group, audience: V.draft.audience,
+        reportsOpen: V.reportsOpen, admin: V.admin ? (V.admin.open || "list") : null, review: V.review ? V.review.items.length : null,
+        faces: Object.keys(AV).length,
+        playing: Object.keys(MEDIA).filter(function (s) { return MEDIA[s].playing; }).map(Number)
       };
     },
+    /* For the tests: the pure parts of the video and GIF checks, with no screen in the way. */
+    parts: { initials: initials, tone: avatarTone, clock: clock, ago: ago, postError: postError, prepareGif: prepareGif,
+             recMime: recMime, limits: LIM },
     /* Sign out, or a new person on this shared phone: nothing about the wall stays behind, and
-       that includes the Escape listener the photo viewer puts on the document. */
+       that includes the Escape listener, the faces, the videos and their Blob URLs. */
     reset: function () {
       if (onEscape) {
         doc.removeEventListener("keydown", onEscape);
         onEscape = null;
       }
       stopFull();
+      forget();
       V = null;
     }
   };

@@ -1,6 +1,6 @@
-/* CCC Team Portal "Payment Statements" look (0.5.4, payroll phase 1). Part of the Pay bundle, fetched
-   with pay.js and pay_i18n.js only when the tile is opened. Colours come from the app's own
-   variables, so dark mode answers for itself. */
+/* CCC Team Portal "Payment Statements" look. Part of the Pay bundle, fetched with pay.js and
+   pay_i18n.js only when the tile is opened. Colours come from the app's own variables, so dark mode
+   answers for itself. A red line is never told by colour alone: it carries a bar, an icon and words. */
 .pay { display: flex; flex-direction: column; gap: 14px; }
 .pay-head { margin: 4px 0 0; font-size: 22px; line-height: 1.25; }
 .pay-body { margin: 0; font-size: 17px; line-height: 1.5; }
@@ -11,3 +11,95 @@
 .pay-open { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; padding: 18px 8px; }
 .pay-open-icon svg { width: 44px; height: 44px; }
 .pay-link { align-self: center; }
+.pay-link svg { width: 20px; height: 20px; }
+
+/* Payment Statements (docs/API.md section 19) */
+.ps-body, .ps-lines { display: flex; flex-direction: column; gap: 12px; }
+/* The pay screen centers its text; lines, banners, forms and the audit log read left to right. */
+.ps-redbanner, .ps-line, .ps-auditcard, .ps-form, .ps-empty, .ps-body > .ps-sum-label, .ps-daily { text-align: left; }
+.ps-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; border-radius: 14px; background: var(--gray-tint); }
+.ps-tab { min-height: 44px; padding: 6px 8px; border: 0; border-radius: 11px; background: transparent; color: var(--text); font-size: 15px; font-weight: 700; line-height: 1.2; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.ps-tab[aria-selected="true"] { background: var(--surface); box-shadow: var(--shadow-sm); }
+.ps-tab-badge { min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: var(--danger-text); color: #FFFCFC; font-size: 13px; line-height: 22px; text-align: center; }
+.ps-periods { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; }
+.ps-chip { flex: none; min-height: 40px; padding: 0 14px; border-radius: 20px; border: 2px solid var(--line-strong); background: var(--surface); color: var(--text); font-size: 15px; font-weight: 600; }
+.ps-chip[aria-pressed="true"] { background: var(--choice-on-bg); border-color: var(--choice-on-bg); color: var(--choice-on-text); }
+.ps-summary { padding: 16px 18px; border-radius: 18px; background: var(--hero-bg); color: #FFFCFC; box-shadow: var(--shadow); }
+.ps-summary p { margin: 0; }
+.ps-sum-label { font-size: 14px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; opacity: 0.9; }
+.ps-body > .ps-sum-label { color: var(--muted); opacity: 1; }
+.ps-sum-total { font-family: var(--serif); font-size: 36px; font-weight: 700; line-height: 1.15; margin: 6px 0 2px !important; font-variant-numeric: tabular-nums; }
+.ps-sum-sub { font-size: 15px; opacity: 0.92; }
+.ps-sum-held { margin-top: 8px !important; padding: 6px 10px; border-radius: 10px; background: rgba(255, 252, 252, 0.14); font-size: 15px; font-weight: 600; }
+.ps-redbanner { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 14px; background: var(--danger-bg); color: var(--danger-text); border-left: 6px solid var(--danger-text); }
+.ps-redbanner svg { flex: none; width: 24px; height: 24px; margin-top: 1px; }
+.ps-redbanner strong { display: block; font-size: 17px; }
+.ps-redbanner p { margin: 4px 0 0; font-size: 15px; line-height: 1.4; color: var(--text); }
+
+.ps-line { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-sm); overflow-wrap: anywhere; }
+.ps-line p { margin: 0; }
+.ps-red { border: 2px solid var(--danger-text); border-left-width: 8px; background: var(--danger-bg); }
+.ps-check { border-left: 6px solid var(--success-stroke); }
+.ps-flag { display: flex; align-items: center; gap: 8px; margin: -2px 0 4px; font-size: 15px; }
+.ps-flag svg { flex: none; width: 20px; height: 20px; }
+.ps-flag-error, .ps-flag-off { color: var(--danger-text); }
+.ps-flag-check { color: var(--success-text); }
+.ps-person { font-size: 14px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.ps-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.ps-what { min-width: 0; }
+.ps-date { font-size: 14px; font-weight: 600; color: var(--muted); }
+.ps-title { font-size: 17px; font-weight: 700; line-height: 1.3; }
+.ps-amount { flex: none; font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; text-align: right; }
+.ps-neg { color: var(--danger-text); }
+.ps-amount-held { color: var(--muted); font-weight: 700; font-size: 16px; text-decoration: none; }
+.ps-meta { font-size: 15px; color: var(--muted); line-height: 1.4; }
+.ps-hold { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; margin-top: 4px !important; padding: 3px 10px; border-radius: 999px; background: var(--peach-tint); color: var(--progress-text); font-size: 14px; font-weight: 700; }
+.ps-hold svg { width: 16px; height: 16px; }
+.ps-reasons { margin: 6px 0 0; padding-left: 20px; font-size: 15px; line-height: 1.45; color: var(--text); }
+.ps-reasons li + li { margin-top: 4px; }
+.ps-wrong { margin-top: 8px; min-height: 48px; font-size: 16px; }
+.ps-red .ps-wrong.btn-primary { background: var(--danger-text); color: #FFFCFC; }
+
+.ps-corr { margin-top: 8px; padding: 10px 12px; border-radius: 12px; background: var(--blue-tint); color: var(--text); }
+.ps-corr-ok { background: var(--success-bg); }
+.ps-corr-no { background: var(--gray-tint); }
+.ps-corr-status { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+.ps-corr-status svg { flex: none; width: 18px; height: 18px; }
+.ps-changes { list-style: none; margin: 6px 0 0; padding: 0; font-size: 15px; }
+.ps-changes li { display: flex; flex-wrap: wrap; gap: 4px 8px; }
+.ps-change-field { font-weight: 700; }
+.ps-corr-meta { font-size: 14px; color: var(--muted); margin-top: 4px !important; line-height: 1.4; }
+.ps-decide { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.ps-decide .btn { min-height: 48px; font-size: 16px; padding: 0 10px; }
+.ps-reject { margin-top: 8px; }
+
+.ps-counts { display: flex; flex-wrap: wrap; gap: 6px; }
+.ps-count { padding: 4px 10px; border-radius: 999px; background: var(--gray-tint); color: var(--text); font-size: 14px; font-weight: 700; }
+.ps-count-red { background: var(--danger-bg); color: var(--danger-text); }
+.ps-empty { padding: 8px 2px; color: var(--muted); }
+.ps-h2 { margin: 10px 0 0; font-size: 20px; }
+.ps-auditcard { padding: 12px 14px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); }
+.ps-auditcard p { margin: 0; }
+.ps-audit { margin: 8px 0 0; padding-left: 20px; font-size: 15px; }
+.ps-audit li + li { margin-top: 8px; }
+.ps-audit-head { font-weight: 700; }
+.ps-lockline { text-align: center; margin-top: 6px; }
+
+.ps-form { display: flex; flex-direction: column; gap: 14px; }
+.ps-form .ps-line { box-shadow: none; }
+.ps-paynote { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; background: var(--peach-tint); font-size: 15px; font-weight: 600; }
+.ps-paynote svg { flex: none; width: 20px; height: 20px; margin-top: 1px; }
+.ps-paynote p { margin: 0; }
+.ps-field { display: flex; flex-direction: column; gap: 6px; }
+.ps-label { font-size: 16px; font-weight: 700; }
+.ps-input { width: 100%; min-height: 52px; padding: 0 14px; box-sizing: border-box; border-radius: 14px; border: 2px solid var(--line-strong); background: var(--surface); color: var(--text); font-size: 17px; }
+.ps-input:focus-visible, .ps-reason:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+.ps-input[aria-invalid="true"], .ps-reason[aria-invalid="true"] { border-color: var(--danger-text); }
+.ps-times { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ps-reason { min-height: 110px; }
+.ps-actions { margin-top: 4px; }
+@media (max-width: 340px) {
+  .ps-decide, .ps-times { grid-template-columns: 1fr; }
+  .ps-sum-total { font-size: 30px; }
+  .ps-tab { font-size: 14px; }
+}

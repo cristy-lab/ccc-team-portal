@@ -13,12 +13,54 @@
 
 .wl-intro { color: var(--muted); margin: 2px 0 14px; }
 
-/* ---- the region filter ---- */
-.wl-chips {
-  display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 10px;
-  scrollbar-width: none; -webkit-overflow-scrolling: touch;
+/* ---- the region filter ----
+   A row that scrolls sideways runs to both edges of the screen (the app's side padding given back,
+   safe areas included) and keeps that padding inside, so the first chip lines up with the words above
+   it. On a 390 px phone the regions did not fit and the last chip was simply cut by the edge, which
+   read as broken; now the side with more to see fades out (fade-l, fade-r, set by wall.js). */
+.wl-chips, .wl-gtabs {
+  display: flex; gap: 8px; overflow-x: auto; padding: 2px max(16px, env(safe-area-inset-right)) 10px max(16px, env(safe-area-inset-left));
+  margin-left: calc(-1 * max(16px, env(safe-area-inset-left)));
+  margin-right: calc(-1 * max(16px, env(safe-area-inset-right)));
+  scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain;
+  scroll-padding-inline: 16px;
 }
-.wl-chips::-webkit-scrollbar { display: none; }
+.wl-chips::-webkit-scrollbar, .wl-gtabs::-webkit-scrollbar { display: none; }
+.wl-scroll.fade-r { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 44px), transparent);
+                    mask-image: linear-gradient(to right, #000 calc(100% - 44px), transparent); }
+.wl-scroll.fade-l { -webkit-mask-image: linear-gradient(to right, transparent, #000 44px);
+                    mask-image: linear-gradient(to right, transparent, #000 44px); }
+.wl-scroll.fade-l.fade-r { -webkit-mask-image: linear-gradient(to right, transparent, #000 44px, #000 calc(100% - 44px), transparent);
+                           mask-image: linear-gradient(to right, transparent, #000 44px, #000 calc(100% - 44px), transparent); }
+
+/* ---- division groups: tabs over the wall, and the label on a group post ---- */
+.wl-gtabs { gap: 2px; padding-bottom: 0; margin-bottom: 12px; border-bottom: 1px solid var(--line); }
+.wl-gtab {
+  flex: 0 0 auto; min-height: 44px; padding: 8px 14px; border: 0; background: none; cursor: pointer;
+  font: inherit; font-size: 16px; font-weight: 600; color: var(--muted);
+  border-bottom: 3px solid transparent; margin-bottom: -1px; border-radius: 8px 8px 0 0;
+}
+.wl-gtab.on { color: var(--text); border-bottom-color: var(--navy, #1B175A); }
+.wl-gtab:focus-visible { outline: 2px solid var(--navy, #1B175A); outline-offset: -2px; }
+.wl-glabel {
+  display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px 1px 6px; border-radius: 999px;
+  background: var(--bg); border: 1px solid var(--line); color: var(--text); font-size: 13px; font-weight: 600;
+  line-height: 1.5; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+}
+/* A small padlock drawn in CSS: the post is for a group, not for everybody. */
+.wl-glock {
+  position: relative; flex: 0 0 auto; width: 9px; height: 7px; margin-top: 4px; border-radius: 2px;
+  background: currentColor;
+}
+.wl-glock::before {
+  content: ""; position: absolute; left: 1.5px; top: -5px; width: 6px; height: 6px; box-sizing: border-box;
+  border: 1.6px solid currentColor; border-bottom: 0; border-radius: 4px 4px 0 0;
+}
+.wl-audlabel { margin-top: 12px; }
+.wl-aud { padding-bottom: 4px; }
+.wl-audnote { margin: 2px 0 4px; }
+.wl-kept.wl-gnote { margin: -4px 0 12px; }
+.wl-intro.wl-celebrate { margin: 2px 0 8px; }
 .wl-chip {
   flex: 0 0 auto; border: 1px solid var(--line); background: var(--surface); color: var(--text);
   border-radius: 999px; padding: 7px 14px; font: inherit; font-size: 15px; cursor: pointer;
@@ -45,16 +87,46 @@
   box-shadow: var(--shadow-sm); padding: 13px 15px;
 }
 
-/* Who posted it: initials, name, region. One line, and it stays out of the way. */
-.wl-head { display: flex; align-items: center; gap: 10px; margin-bottom: 9px; }
+/* Who posted it: face, name, region. One line, and it stays out of the way. The face and the name
+   are one button that opens the person's page, the way they are on Instagram. */
+.wl-head { display: flex; align-items: center; gap: 6px; margin-bottom: 9px; }
+.wl-whobtn {
+  display: flex; align-items: center; gap: 10px; flex: 1 1 auto; min-width: 0; min-height: 44px;
+  background: none; border: 0; padding: 0; margin: 0; font: inherit; color: var(--text);
+  text-align: left; cursor: pointer; border-radius: 10px;
+}
+.wl-whobtn:focus-visible, .wl-cface:focus-visible, .wl-mebtn:focus-visible, .wl-tile:focus-visible {
+  outline: 2px solid var(--navy, #1B175A); outline-offset: 2px;
+}
 .wl-ava {
-  flex: 0 0 auto; width: 34px; height: 34px; border-radius: 999px;
+  flex: 0 0 auto; width: 36px; height: 36px; border-radius: 999px; overflow: hidden;
   display: inline-flex; align-items: center; justify-content: center;
   color: #fff; font-size: 13px; font-weight: 700; letter-spacing: .3px;
 }
+.wl-ava.s28 { width: 30px; height: 30px; font-size: 12px; }
+.wl-ava.s96 { width: 88px; height: 88px; font-size: 30px; }
+.wl-ava img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .wl-who { display: flex; align-items: baseline; gap: 9px; flex-wrap: wrap; min-width: 0; }
 .wl-name { font-weight: 700; }
 .wl-region { color: var(--muted); font-size: 14px; }
+/* Report, Instagram's three dots, on the far right. */
+.wl-dots {
+  flex: 0 0 auto; width: 44px; height: 44px; border: 0; background: none; color: var(--text);
+  font-size: 22px; line-height: 1; cursor: pointer; border-radius: 999px;
+}
+.wl-dots:focus-visible { outline: 2px solid var(--navy, #1B175A); }
+/* With faces off, the same line, not a button. */
+.wl-plain { cursor: default; }
+
+/* The top row on the wall: post, and your own page. */
+.wl-toprow { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 4px; }
+.wl-toprow .btn-primary { flex: 1 1 160px; }
+.wl-toprow .wl-mebtn { flex: 0 0 auto; }
+.wl-mebtn {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 12px 4px 4px;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--text);
+  font: inherit; font-weight: 600; cursor: pointer;
+}
 
 /* THE PICTURE. Edge to edge: the app's own side padding is given back, exactly, including the
    safe area on a notched phone, so the photo touches both edges and nothing else moves. It is a
@@ -107,8 +179,8 @@
    round each one turned six reactions into a fence. They are still 40 px tall for a thumb. */
 .wl-reacts { display: flex; gap: 2px; flex-wrap: wrap; margin-top: 6px; }
 .wl-react {
-  display: inline-flex; align-items: center; gap: 5px; min-height: 40px; padding: 4px 8px;
-  border: 0; background: none; border-radius: 10px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 40px; min-width: 40px;
+  padding: 4px 6px; border: 0; background: none; border-radius: 10px;
   font: inherit; cursor: pointer; color: var(--text);
 }
 .wl-react:focus-visible { outline: 2px solid var(--navy, #1B175A); outline-offset: -2px; }
@@ -119,6 +191,13 @@
 .wl-react.on .wl-emoji { transform: scale(1.08); }
 .wl-n { font-size: 14px; color: var(--muted); }
 .wl-react.on .wl-n { color: var(--text); font-weight: 700; }
+/* On a 320 px phone a card with no picture has 256 px for the row, and seven 40 px buttons spilled
+   one emoji onto a second line. Narrower buttons keep the row whole and are still 32 px wide and
+   40 px tall to tap. */
+@media (max-width: 359px) {
+  .wl-reacts { flex-wrap: nowrap; gap: 0; }
+  .wl-react, .wl-reacts .wl-bubble { min-width: 32px; padding: 4px 2px; gap: 2px; }
+}
 
 /* ---- the picture, opened ---- */
 .wl-viewer {
@@ -168,20 +247,216 @@
    styled and reads badly on a phone. The label keeps the input reachable from the keyboard. */
 .wl-file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .wl-filelabel { display: inline-flex; align-items: center; min-height: 44px; cursor: pointer; }
+/* The app's .btn is a full width 56 px button. Side by side in a row, the file buttons share it. */
+.wl-photorow .btn { width: auto; flex: 1 1 auto; min-height: 48px; padding: 0 14px; font-size: 16px; }
+.wl-csend { width: auto; min-height: 44px; padding: 0 16px; font-size: 16px; }
 .wl-file:focus-visible + .wl-filelabel { outline: 2px solid var(--navy, #1B175A); outline-offset: 2px; }
 
 .wl-none-title { font-weight: 700; margin: 0 0 4px; }
 
+/* ---- time, comments under a post ---- */
+.wl-time { display: block; color: var(--muted); font-size: 13px; margin-top: 6px; }
+.wl-talk { margin-top: 6px; }
+.wl-c1 { margin: 2px 0; }
+.wl-cname, .wl-allc, .wl-addc {
+  background: none; border: 0; padding: 0; font: inherit; cursor: pointer; color: var(--text);
+}
+.wl-cname { font-weight: 700; }
+.wl-allc, .wl-addc { display: block; color: var(--muted); min-height: 32px; text-align: left; }
+.wl-bubble {
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 40px; min-width: 40px;
+  padding: 4px 6px; border: 0; background: none; border-radius: 10px; color: var(--text); font: inherit; cursor: pointer;
+  margin-left: auto;
+}
+.wl-bubble:focus-visible { outline: 2px solid var(--navy, #1B175A); outline-offset: -2px; }
+.wl-ico { width: 22px; height: 22px; }
+
+/* ---- videos and GIFs: a poster, a play button, a length; nothing plays by itself ---- */
+.wl-media { position: relative; }
+.wl-media .wl-img, .wl-media .wl-gone { width: 100%; height: 100%; object-fit: cover; aspect-ratio: auto; }
+.wl-video { cursor: pointer; }
+.wl-dark { background: #111; border: 0; }
+.wl-play {
+  position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px 0 0 -32px;
+  border-radius: 999px; background: rgba(0, 0, 0, .55); display: grid; place-items: center;
+}
+.wl-tri {
+  display: block; width: 0; height: 0; margin-left: 5px;
+  border-left: 20px solid #fff; border-top: 12px solid transparent; border-bottom: 12px solid transparent;
+}
+.wl-badge {
+  position: absolute; right: 10px; bottom: 10px; padding: 2px 7px; border-radius: 6px;
+  background: rgba(0, 0, 0, .65); color: #fff; font-size: 13px; font-weight: 700; letter-spacing: .3px;
+}
+.wl-playing { background: #000; }
+.wl-vid { display: block; width: 100%; height: 100%; background: #000; object-fit: contain; }
+/* An upright (9 by 16) video or GIF: held to 4 by 5, shown whole, on a soft blurred copy of itself
+   instead of black bars. The same frame before and during play. */
+.wl-tall { background: #1a1a22; }
+.wl-tall .wl-bg {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+  filter: blur(24px) saturate(1.15) brightness(.78); transform: scale(1.2);
+}
+.wl-media.wl-tall .wl-img.wl-fit { position: relative; object-fit: contain; }
+.wl-tall .wl-vid { position: relative; background: transparent; }
+.wl-tall .wl-play, .wl-tall .wl-badge { z-index: 1; }
+
+/* ---- a person's page ---- */
+/* The name is the page title now, so the face needs a little air under it. */
+.wl-phead { display: flex; align-items: center; gap: 16px; margin: 14px 0 14px; }
+.wl-pinfo { min-width: 0; }
+.wl-pinfo .wl-region { margin: 2px 0 0; }
+.wl-pcount { margin: 4px 0 0; font-weight: 600; }
+.wl-picrow { margin: 6px 0 4px; }
+.wl-picprev img { width: 120px; height: 120px; border-radius: 999px; object-fit: cover; display: block; margin: 10px 0; }
+.wl-gridback { margin-bottom: 6px; }
+/* Three across, square, two pixels apart: the grid every phone user already knows. */
+.wl-grid {
+  list-style: none; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px;
+  margin: 14px calc(-1 * max(16px, env(safe-area-inset-right))) 0 calc(-1 * max(16px, env(safe-area-inset-left)));
+}
+.wl-grid li { min-width: 0; }
+.wl-tile {
+  position: relative; display: block; width: 100%; aspect-ratio: 1 / 1; padding: 0; border: 0;
+  background: var(--bg); overflow: hidden; cursor: pointer; color: var(--text);
+}
+.wl-tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.wl-tile .wl-badge { right: 5px; bottom: 5px; font-size: 11px; padding: 1px 5px; }
+.wl-tmark { position: absolute; right: 6px; top: 6px; }
+.wl-tmark .wl-tri { border-left-width: 12px; border-top-width: 7px; border-bottom-width: 7px; margin: 0; filter: drop-shadow(0 0 2px rgba(0, 0, 0, .7)); }
+.wl-tnote { background: var(--navy, #1B175A); color: #fff; }
+.wl-ttext {
+  display: block; padding: 8px; font-size: 13px; line-height: 1.3; text-align: left;
+  overflow: hidden; overflow-wrap: anywhere; max-height: 100%;
+}
+
+/* ---- writing: what is attached, and the reminder ---- */
+.wl-remind { color: var(--danger, #9A2617); font-weight: 600; font-size: 15px; margin: 4px 0 0; }
+.wl-rule-video { margin: 0 0 10px; font-size: 15px; }
+.wl-attached { position: relative; display: inline-block; margin-top: 10px; }
+.wl-attached img { display: block; max-width: 160px; max-height: 160px; border-radius: 10px; }
+.wl-attached .wl-badge { right: 6px; bottom: 6px; }
+.wl-working { display: flex; align-items: center; gap: 8px; color: var(--muted); margin: 10px 0 0; }
+
+/* ---- the comments and the report: a sheet from the bottom ---- */
+.wl-scrim {
+  position: fixed; inset: 0; z-index: 40; background: rgba(0, 0, 0, .5);
+  display: flex; align-items: flex-end; justify-content: center;
+}
+.wl-scrim.wl-mid { align-items: center; padding: 16px; z-index: 45; }
+.wl-sheet {
+  position: relative; box-sizing: border-box; width: 100%; max-width: 560px; max-height: 86vh; overflow-y: auto;
+  background: var(--surface); color: var(--text); border-radius: 16px 16px 0 0;
+  padding: 14px max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
+.wl-mid .wl-sheet { border-radius: 16px; }
+.wl-sheet h2 { font-size: 18px; margin: 0 0 8px; }
+.wl-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.wl-sheet .wl-x { position: static; background: var(--bg); color: var(--text); }
+.wl-sheet .wl-x:focus-visible { outline-color: var(--navy, #1B175A); }
+.wl-clist { list-style: none; padding: 0; margin: 4px 0; display: grid; gap: 12px; }
+.wl-crow { display: flex; gap: 10px; align-items: flex-start; }
+.wl-cface { background: none; border: 0; padding: 0; cursor: pointer; border-radius: 999px; flex: 0 0 auto; }
+.wl-cbody { min-width: 0; flex: 1 1 auto; }
+.wl-cline { margin: 0; overflow-wrap: anywhere; }
+.wl-cmeta { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin: 0; }
+.wl-cmeta .wl-linkbtn { min-height: 32px; font-size: 14px; }
+.wl-ctime { color: var(--muted); font-size: 13px; }
+.wl-cnone { color: var(--muted); margin: 8px 0; }
+.wl-cform { display: flex; gap: 8px; align-items: flex-end; margin-top: 10px; }
+.wl-cwrite {
+  flex: 1 1 auto; min-width: 0; box-sizing: border-box; font: inherit; padding: 10px 12px;
+  border: 1px solid var(--line); border-radius: 20px; background: var(--bg); color: var(--text); resize: none;
+}
+.wl-csend { flex: 0 0 auto; }
+
+/* ---- the office: its tools, groups and reports ---- */
+.wl-office { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0 4px; }
+.wl-otool {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 14px;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text);
+  font: inherit; font-size: 15px; font-weight: 600; cursor: pointer;
+}
+.wl-otool:focus-visible, .wl-gitem:focus-visible { outline: 2px solid var(--navy, #1B175A); outline-offset: 2px; }
+.wl-oico { width: 18px; height: 18px; flex: 0 0 auto; position: relative; }
+/* Two little people for groups, a flag for reports, drawn in CSS so no icon file is fetched. */
+.wl-oico-g::before, .wl-oico-g::after {
+  content: ""; position: absolute; border-radius: 999px; background: currentColor;
+}
+.wl-oico-g::before { left: 1px; top: 2px; width: 7px; height: 7px; box-shadow: 9px 0 0 currentColor; }
+.wl-oico-g::after { left: 0; bottom: 1px; width: 9px; height: 6px; border-radius: 5px 5px 1px 1px; box-shadow: 9px 0 0 currentColor; }
+.wl-oico-r::before { content: ""; position: absolute; left: 3px; top: 1px; width: 2px; height: 16px; background: currentColor; border-radius: 1px; }
+.wl-oico-r::after { content: ""; position: absolute; left: 5px; top: 2px; width: 10px; height: 8px; background: var(--danger, #9A2617); border-radius: 0 2px 2px 0; }
+.wl-count {
+  min-width: 22px; height: 22px; padding: 0 6px; box-sizing: border-box; border-radius: 999px;
+  background: var(--danger, #9A2617); color: #fff; font-size: 13px; font-weight: 700;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.wl-input {
+  width: 100%; box-sizing: border-box; font: inherit; padding: 11px 12px; min-height: 46px; margin: 0 0 8px;
+  border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--text);
+}
+.wl-flabel { display: block; font-weight: 600; font-size: 15px; margin: 8px 0 4px; }
+.wl-sub { font-size: 16px; margin: 18px 0 6px; }
+.wl-newgroup h3 { margin-bottom: 2px; }
+.wl-newgroup .btn-row { margin-top: 6px; }
+.wl-glist { list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 8px; }
+.wl-gitem {
+  display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 10px; width: 100%; min-height: 56px;
+  padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface);
+  color: var(--text); font: inherit; text-align: left; cursor: pointer; box-shadow: var(--shadow-sm);
+}
+.wl-gname { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.wl-chev { color: var(--muted); font-size: 22px; line-height: 1; }
+.wl-ghead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.wl-ghead .wl-rules-head { margin: 6px 0 0; }
+.wl-closed {
+  display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 13px; font-weight: 600;
+  background: var(--bg); border: 1px solid var(--line); color: var(--muted);
+}
+.wl-plist { list-style: none; padding: 0; margin: 4px 0 8px; display: grid; gap: 2px; }
+.wl-prow { display: flex; align-items: center; gap: 10px; min-height: 48px; border-bottom: 1px solid var(--line); }
+.wl-pwho { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
+.wl-prow .wl-linkbtn { flex: 0 0 auto; }
+.btn.wl-small { width: auto; flex: 0 0 auto; min-height: 40px; padding: 0 16px; font-size: 15px; }
+.wl-rlist { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 14px; }
+.wl-rcard {
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+  box-shadow: var(--shadow-sm); padding: 13px 15px;
+}
+.wl-rhead { display: flex; align-items: center; gap: 6px 10px; flex-wrap: wrap; }
+.wl-rhead .wl-region { margin-left: auto; }
+.wl-rthumb { display: block; max-width: 100%; max-height: 220px; border-radius: 10px; margin: 10px 0 0; }
+.wl-rquote {
+  margin: 10px 0 0; padding: 8px 12px; border-left: 4px solid var(--line); background: var(--bg);
+  border-radius: 0 8px 8px 0; overflow-wrap: anywhere; white-space: pre-line;
+}
+.wl-rcount { margin: 10px 0 2px; font-weight: 700; }
+.wl-rnotes { list-style: none; padding: 0; margin: 0; color: var(--text); font-size: 15px; display: grid; gap: 2px; }
+.wl-rnotes li { overflow-wrap: anywhere; }
+.wl-rbtns { display: flex; gap: 10px; margin-top: 12px; }
+.wl-rbtns .btn { flex: 1 1 0; width: auto; min-height: 48px; font-size: 16px; padding: 0 12px; }
+.btn.wl-btn-danger { background: var(--danger, #9A2617); border-color: var(--danger, #9A2617); color: #fff; }
+.btn.btn-secondary.wl-danger { color: var(--danger, #9A2617); }
+
 @media (prefers-color-scheme: dark) {
+  .wl-gtab.on { border-bottom-color: #82CAFB; }
+  .wl-gtab:focus-visible, .wl-otool:focus-visible, .wl-gitem:focus-visible { outline-color: #82CAFB; }
+  .btn.btn-secondary.wl-danger { color: #FF9C8A; }
   .wl-chip.on { background: #82CAFB; color: #10123A; }
   .wl-react.on { background: #1A1D44; }
   .wl-shot:focus-visible { outline-color: #82CAFB; }
+  .wl-whobtn:focus-visible, .wl-cface:focus-visible, .wl-mebtn:focus-visible, .wl-tile:focus-visible,
+  .wl-bubble:focus-visible, .wl-dots:focus-visible { outline-color: #82CAFB; }
+  .wl-remind { color: #FF9C8A; }
   /* The photographs are left alone on purpose: a barbecue at dusk should not look like bad
      weather, and that is just as true now the picture fills the screen. */
 }
 
 /* Less motion: the opened picture appears rather than growing into place. */
 @media (prefers-reduced-motion: no-preference) {
-  .wl-viewer { animation: wl-fade .16s ease-out both; }
+  .wl-viewer, .wl-scrim { animation: wl-fade .16s ease-out both; }
+  .wl-scrim:not(.wl-mid) .wl-sheet { animation: wl-up .2s ease-out both; }
   @keyframes wl-fade { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes wl-up { from { transform: translateY(24px); } to { transform: none; } }
 }

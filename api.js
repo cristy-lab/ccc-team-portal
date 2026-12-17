@@ -32,7 +32,11 @@
     push_register: 1, push_unregister: 1, push_test: 1, profile_photo_set: 1, profile_photo_remove: 1,
     // 0.5.1, the team wall. feed_post does the same work as messages_send: a Drive upload, a
     // translation, a sheet write and a Slack line, all inside one script lock.
-    feed_post: 1, feed_hide: 1 };
+    feed_post: 1, feed_hide: 1,
+    // The wall, Instagram style (docs/API.md section 18): each writes under the script lock.
+    feed_comment: 1, feed_comment_hide: 1, feed_report: 1, feed_avatar_set: 1, feed_avatar_remove: 1,
+    // Division groups and the office's review of reports (18.12, 18.13), the same lock.
+    feed_group_save: 1, feed_group_member: 1, feed_report_resolve: 1 };
   var PHOTO_TIMEOUT_MS = 90000;
   /* 0.5.4: a wall photo carries its full size original too, up to about 10 MB in the body, so it
      gets three minutes. On a slow phone connection the upload itself is most of that. */
@@ -48,7 +52,15 @@
     /* 0.5.1, the team wall. feed_post is safe to send twice because it carries client_post_id and
        Feed.gs answers a repeat with the post it already saved. feed_react toggles, so a retry of a
        call that did land would turn it back off: it is deliberately NOT here. */
-    feed_list: 1, feed_post: 1, feed_photo: 1, feed_hide: 1 };
+    feed_list: 1, feed_post: 1, feed_photo: 1, feed_hide: 1,
+    /* Section 18. Reads, and writes that carry their own id (client_comment_id, client_req_id) or answer
+       already the second time. feed_media is NOT here: a video is up to 9 MB, and the person taps
+       play again rather than the phone quietly downloading it twice. */
+    feed_profile: 1, feed_comments: 1, feed_avatars: 1, feed_comment: 1, feed_comment_hide: 1, feed_report: 1,
+    feed_avatar_set: 1, feed_avatar_remove: 1,
+    /* 18.12 and 18.13: reads, and office writes that answer the same the second time (a group of
+       that name, already in, already out, nothing left open). */
+    feed_groups: 1, feed_reports: 1, feed_group_save: 1, feed_group_member: 1, feed_report_resolve: 1 };
 
   function netError(message) {
     return { ok: false, error: { code: "NETWORK", message: message || "network error" } };
@@ -144,6 +156,10 @@
     // Any action carrying a photo gets the long clock, not messages_send alone. The wall sends the
     // same pair of images through the same pipeline (0.5.1).
     if (action === "feed_post" && payload && payload.photo && payload.photo.original) return WALL_PHOTO_TIMEOUT_MS;
+    // A video (up to about 9.3 MB in the body) gets the same three minutes; a GIF rides along with it.
+    if (action === "feed_post" && payload && payload.media) return WALL_PHOTO_TIMEOUT_MS;
+    // One video or GIF coming back as a data: URL, up to about 9.3 MB.
+    if (action === "feed_media") return PHOTO_TIMEOUT_MS;
     if ((action === "messages_send" || action === "feed_post") && payload && payload.photo) return PHOTO_TIMEOUT_MS;
     return SLOW_ACTIONS[action] === 1 ? REQUEST_TIMEOUT_MS : TIMEOUT_MS;
   }
