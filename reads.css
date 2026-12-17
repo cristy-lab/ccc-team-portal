@@ -1,0 +1,103 @@
+/* CCC Team Portal Daily Reads screen, lazily loaded with reads.js and reads_i18n.js.
+   Owner only. The colours come from the app's own variables, so dark mode follows the phone. */
+
+.rd { padding-bottom: 32px; }
+.rd-private { display: flex; align-items: center; gap: 8px; margin: 0 0 16px; color: var(--muted); font-size: 0.875rem; }
+.rd-private svg { width: 16px; height: 16px; flex: none; }
+
+/* The day switcher */
+.rd-days { display: flex; align-items: center; gap: 8px; margin: 0 0 18px; }
+.rd-pick {
+  flex: 1; min-width: 0; min-height: 48px; padding: 0 12px; border-radius: var(--radius-sm);
+  border: 1px solid var(--line-strong); background: var(--surface); color: var(--text);
+  font: 600 1rem var(--sans); text-overflow: ellipsis;
+}
+.rd-arrow {
+  flex: none; width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%;
+  border: 1px solid var(--line-strong); background: var(--surface); color: var(--text); cursor: pointer;
+}
+.rd-arrow svg { width: 22px; height: 22px; }
+.rd-arrow:disabled { opacity: 0.35; cursor: default; }
+.rd-pick:focus-visible, .rd-arrow:focus-visible, .rd-card:focus-visible, .rd-next:focus-visible {
+  outline: 3px solid var(--focus); outline-offset: 2px;
+}
+
+/* The cards */
+.rd-count { margin: 0 0 10px; color: var(--muted); font-size: 0.875rem; }
+.rd-cards { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.rd-card {
+  position: relative; display: grid; gap: 6px; width: 100%; text-align: left; cursor: pointer;
+  padding: 16px 48px 16px 18px; border-radius: var(--radius); border: 1px solid var(--line);
+  border-left: 5px solid var(--rd-tone); background: var(--surface); color: var(--text);
+  box-shadow: var(--shadow-sm); font: inherit;
+}
+.rd-card:active { transform: scale(0.99); }
+.rd-kicker {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  font: 700 0.75rem var(--sans); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted);
+}
+.rd-chip { text-transform: none; letter-spacing: 0; font-weight: 600; background: var(--gray-tint); color: var(--text); }
+.rd-card-title { font: 700 1.1875rem/1.3 var(--serif); color: var(--text); }
+.rd-card-meta { font-size: 0.9375rem; color: var(--text); }
+.rd-card-foot { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 0.8125rem; color: var(--muted); }
+.rd-card-go { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); color: var(--muted); }
+.rd-card-go svg { width: 22px; height: 22px; }
+.rd-tone-rg { --rd-tone: var(--navy); }
+.rd-tone-lib { --rd-tone: var(--blue); }
+.rd-tone-biz { --rd-tone: var(--peach); }
+
+.rd-empty {
+  padding: 28px 20px; border-radius: var(--radius); background: var(--surface); border: 1px dashed var(--line-strong);
+  text-align: center;
+}
+.rd-empty h2 { margin: 0 0 8px; font: 700 1.125rem var(--serif); }
+.rd-empty p { margin: 0 auto; max-width: 32em; color: var(--muted); }
+.rd-wait { min-height: 120px; }
+
+/* The reading view: a serif column of about 65 characters, generous leading, strong contrast. */
+.rd-paper {
+  max-width: 40rem; margin: 0 auto; padding: 24px 20px 28px; border-radius: var(--radius);
+  background: var(--surface); color: var(--text); border-top: 5px solid var(--rd-tone); box-shadow: var(--shadow-sm);
+}
+.rd-paper-kicker { margin: 0 0 10px; font: 700 0.75rem var(--sans); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.rd-paper-title { margin: 0 0 10px; font: 700 1.625rem/1.25 var(--serif); color: var(--text); }
+.rd-paper-title:focus { outline: none; }
+.rd-paper-by { margin: 0; font: italic 1.0625rem/1.5 var(--serif); }
+.rd-paper-ch { margin: 4px 0 0; color: var(--muted); font-size: 0.9375rem; }
+.rd-text {
+  max-width: 65ch; margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line);
+  font: 1.1875rem/1.75 var(--serif); color: var(--text); overflow-wrap: break-word; hyphens: manual;
+}
+.rd-text p { margin: 0 0 1em; }
+.rd-text .rd-h { margin: 1.6em 0 0.45em; font: 700 1.0625rem/1.4 var(--sans); letter-spacing: 0.01em; color: var(--text); }
+.rd-text .rd-h:first-child { margin-top: 0; }
+.rd-text .rd-list { margin: 0 0 1em; padding-left: 1.6em; }
+.rd-text .rd-list li { margin: 0 0 0.55em; padding-left: 0.2em; }
+.rd-text strong { font-weight: 700; }
+
+.rd-next {
+  display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 12px; width: 100%; max-width: 40rem;
+  margin: 16px auto 0; padding: 16px 18px; text-align: left; cursor: pointer; font: inherit;
+  border-radius: var(--radius); border: 1px solid var(--line); border-left: 5px solid var(--rd-tone);
+  background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm);
+}
+.rd-next svg { grid-row: 1 / span 2; grid-column: 2; width: 22px; height: 22px; color: var(--muted); }
+.rd-next-label { font: 700 0.75rem var(--sans); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.rd-next-title { font: 700 1.0625rem/1.35 var(--serif); }
+.rd-done { max-width: 40rem; margin: 18px auto 0; text-align: center; color: var(--muted); }
+
+@media (prefers-color-scheme: dark) {
+  .rd-tone-rg { --rd-tone: var(--lblue); }
+  .rd-paper, .rd-card, .rd-next { box-shadow: none; }
+  .rd-text { color: #F1EFFA; }
+}
+
+@media (max-width: 360px) {
+  .rd-paper { padding: 20px 16px 24px; }
+  .rd-text { font-size: 1.125rem; }
+  .rd-paper-title { font-size: 1.4375rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rd-card:active { transform: none; }
+}

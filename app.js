@@ -545,6 +545,8 @@
     cap: [["path", { d: "M22 10L12 5 2 10l10 5 10-5z" }], ["path", { d: "M6 12v5c3 2.7 9 2.7 12 0v-5M22 10v6" }]],
     chat: [["path", { d: "M21 11.5a8.4 8.4 0 0 1-12.6 7.3L3 21l2.2-5.4A8.4 8.4 0 1 1 21 11.5z" }]],
     // 0.4.5: a cut gem for Core values, which is the company mark and the app's own motif.
+    team: [["circle", { cx: 9, cy: 8, r: 4 }], ["path", { d: "M2 21a7 7 0 0 1 14 0M16 4a4 4 0 0 1 0 8M22 21a7 7 0 0 0-4-6.3" }]],
+    book: [["path", { d: "M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z" }], ["path", { d: "M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z" }]],
     gem: [["path", { d: "M6 3h12l4 6-10 12L2 9z" }], ["path", { d: "M2 9h20M9 9 6 3M15 9l3-6M9 9l3 12M15 9l-3 12" }]]
   };
 
@@ -652,8 +654,8 @@
     wishPending: {} // person id -> {emoji: true} while a wish is on its way
   };
 
-  var ROUTES = ["login", "choose", "verify", "home", "calendar", "request", "requests", "done", "training", "welcome", "messages", "chat", "status", "states", "values", "wall", "pay"];
-  var AUTH_ROUTES = { home: 1, calendar: 1, request: 1, requests: 1, done: 1, training: 1, welcome: 1, messages: 1, chat: 1, status: 1, states: 1, values: 1, wall: 1, pay: 1 };
+  var ROUTES = ["login", "choose", "verify", "home", "calendar", "request", "requests", "done", "training", "welcome", "messages", "chat", "status", "states", "values", "wall", "pay", "reads", "division", "divisions"];
+  var AUTH_ROUTES = { home: 1, calendar: 1, request: 1, requests: 1, done: 1, training: 1, welcome: 1, messages: 1, chat: 1, status: 1, states: 1, values: 1, wall: 1, pay: 1, reads: 1, division: 1, divisions: 1 };
   // states (0.4.0) is not here on purpose: it needs no dashboard, so a failing one cannot stop it.
   var DATA_ROUTES = { home: 1, calendar: 1, requests: 1 };
   var OPEN_RE = /^([do]:[A-Za-z0-9_.]{1,64}|g:[a-z0-9]+(-[a-z0-9]+)*)$/;
@@ -745,6 +747,11 @@
     // The W2 and 1099 screen (0.3.9) is the owner's alone. It fails closed: a saved dashboard
     // that has not arrived yet, or one that does not say owner, goes to home.
     if (route === "status" && !isOwner()) route = "home";
+    // Daily Reads: the owner's alone, the same way, from dashboard.daily_reads.enabled.
+    if (route === "reads" && !readsOn()) route = "home";
+    // Choose your division (docs/API.md 21).
+    if (route === "division" && !divOn("pick") && !divOn("done")) route = "home";
+    if (route === "divisions" && !divOn("review")) route = "home";
     if (route === "done" && !state.lastRequest) route = "home";
     // A new hire's first visit: the message from the CEO comes before home and before any birthday celebration.
     if (route === "home" && signedIn && welcomeDue()) {
@@ -753,6 +760,8 @@
     } else if (route !== "welcome") {
       welcomeAuto = false;
     }
+    // After the letter: a cleaner not yet in a division, unless "Not now" this visit.
+    if (route === "home" && signedIn && divOn("pick") && !divLater) route = "division";
     if (root.location.hash !== "#/" + route) replaceHash(route);
 
     var changed = route !== currentRoute;
@@ -763,6 +772,8 @@
     if (root.CCCMsg) root.CCCMsg.route(route);
     // Leaving the W2 and 1099 screen drops its list, its counts and its records (0.3.9).
     if (root.CCCStatus) root.CCCStatus.route(route);
+    if (root.CCCReads) root.CCCReads.route(route);
+    if (root.CCCDiv) root.CCCDiv.route(route);
 
     var app = $("app");
     if (!app) return;
@@ -904,6 +915,9 @@
     if (root.CCCEdu) root.CCCEdu.reset();
     if (root.CCCMsg) root.CCCMsg.reset();
     if (root.CCCStatus) root.CCCStatus.reset();
+    if (root.CCCReads) root.CCCReads.reset();
+    if (root.CCCDiv) root.CCCDiv.reset();
+    divLater = false;
     if (root.CCCPreview) root.CCCPreview.reset();
     if (root.CCCWall) root.CCCWall.reset();
     // The pay pass lives only in the Pay bundle's memory, and it ends with the session.
@@ -1044,6 +1058,10 @@
     wall: { route: "wall", js: ["wall_i18n.js", "wall.js"] },
     // 0.5.4, payroll phase 1: the pay lock in front of Payment Statements. Strings first again.
     pay: { route: "pay", js: ["pay_i18n.js", "pay.js"] },
+    // Daily Reads, owner only, like the Status bundle: strings first.
+    reads: { route: "reads", js: ["reads_i18n.js", "reads.js"] },
+    // Choose your division: the picker and the office review.
+    division: { route: "division divisions", js: ["division_i18n.js", "division.js"] },
     // 0.4.2: the owner preview controls, her phone only, like the Status bundle (13.14).
     preview: { route: "training", js: ["preview.js"] },
     letter: { route: "welcome", js: [] },
@@ -1679,7 +1697,13 @@
         title: t("tile_pay_title"), sub: t("tile_pay_sub") }) : null,
       // W2 and 1099 (0.3.9): only the owner, and only because the backend said so.
       isOwner() ? tile({ route: "status", icon: "briefcase", tone: "ti-navy", title: t("tile_status_title"),
-        sub: t("tile_status_sub") }) : null
+        sub: t("tile_status_sub") }) : null,
+      // Daily Reads: only the owner, and only because the backend said so.
+      readsOn() ? tile({ route: "reads", icon: "book", tone: "ti-peach", title: t("tile_reads_title"),
+        sub: t("tile_reads_sub") }) : null,
+      // Choose your division: the office and the owner only.
+      divOn("review") ? tile({ route: "divisions", icon: "team", tone: "ti-lblue", title: t("tile_div_title"),
+        sub: t("tile_div_sub") }) : null
     ]);
   }
 
@@ -1688,6 +1712,19 @@
   function isOwner() {
     var w = state.dash && state.dash.worker_status;
     return !!(w && w.owner === true);
+  }
+
+  /* dashboard.division.pick or .review (docs/API.md 21.1). Absent or anything else is false. */
+  function divOn(k) {
+    var d = state.dash && state.dash.division;
+    return !!(d && d[k] === true);
+  }
+  var divLater = false; // "Not now" on the picker, for this visit only
+
+  /* dashboard.daily_reads.enabled: true for the owner only. Absent or anything else is false. */
+  function readsOn() {
+    var r = state.dash && state.dash.daily_reads;
+    return !!(r && r.enabled === true);
   }
 
   function requestItem(r, compact) {
@@ -2833,7 +2870,10 @@
     icons: ICONS, badge: newBadge, inert: setInert, retry: retryButton, img: imgWithFallback,
     refresh: refreshDashboard, withPush: withPush, withGlobe: withGlobe, withMessages: withMessages, openRe: OPEN_RE, ios: isIOS, standalone: isStandalone, phone: isPhone,
     // Leaving Messages hands its last badge to home, in memory, so home is right at once.
-    setBadge: function (n) { if (state.dash && state.dash.messages) state.dash.messages.badge = n; }
+    setBadge: function (n) { if (state.dash && state.dash.messages) state.dash.messages.badge = n; },
+    // Choose your division.
+    divLater: function () { divLater = true; },
+    saveDash: function () { if (state.dash) store.setJSON(K.dash, state.dash); }
   };
 
   /* Messages (0.3.6): both screens come from the Messages bundle, which reads the switch from the backend. */
@@ -2883,6 +2923,21 @@
     return h("div", { class: "ww" }, [
       h("div", { class: "page-head" }, [backButton("home"), h("h1", { text: t("ww_link") })]),
       bundleWait("states")
+    ]);
+  };
+
+  /* Choose your division: both screens come from the Division bundle. */
+  SCREENS.division = SCREENS.divisions = function () {
+    if (bundleReady("division") && root.CCCDiv) return root.CCCDiv.screen(currentRoute);
+    return h("div", { class: "dv" }, [h("div", { class: "page-head" }, [h("h1", { text: t("tile_div_title") })]), bundleWait("division")]);
+  };
+
+  /* Daily Reads: the whole screen comes from the Reads bundle, which only the owner fetches. */
+  SCREENS.reads = function () {
+    if (bundleReady("reads") && root.CCCReads) return root.CCCReads.screen();
+    return h("div", { class: "rd" }, [
+      h("div", { class: "page-head" }, [backButton("home"), h("h1", { text: t("tile_reads_title") })]),
+      bundleWait("reads")
     ]);
   };
 

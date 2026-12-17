@@ -30,13 +30,17 @@
  *   * The Pay bundle (0.5.4, payroll phase 1), web/pay_i18n.js, web/pay.js and web/pay.css: the
  *     same rule. Only people the backend lets see Payment Statements ever fetch it. It holds words
  *     and code, never pay data, and pay answers are never cached: they are POSTs to the backend.
+ *   * The Reads bundle (Daily Reads, owner only), web/reads_i18n.js, web/reads.js and web/reads.css:
+ *     the Status rule. One person can open it, so it is kept once seen with its ?v=, never in SHELL.
+ *     The reads themselves only ever travel in POST answers, which this worker never touches.
+ *   * The Division bundle (docs/API.md 21): the Status rule, kept once seen, never in SHELL.
  *   * The Globe bundle (0.4.1), web/globe.js, web/globe.css and web/img/globe/world.json: the same
  *     rule again, and never in SHELL. Home asks for them after it has already drawn.
  *   * web/img/states/ (0.4.0) is never in SHELL: 30 pictures, about 7.2 MB, must not be pushed to every
  *     phone at every release. They are kept in the runtime cache after a panel has opened once.
  *   * A push (0.3.7) shows exactly one notice, from data.title and data.body only. A tap opens its chat.
  */
-var CACHE_VERSION = "0.5.4-1";
+var CACHE_VERSION = "0.5.4-3";
 var SHELL_CACHE = "ccc-shell-" + CACHE_VERSION;
 var RUNTIME_CACHE = "ccc-runtime-" + CACHE_VERSION;
 var ASSET_VERSION = "0.5.4";
@@ -166,7 +170,7 @@ self.addEventListener("fetch", function (event) {
       return fetch(request).then(function (res) {
         if (res && res.ok && res.type === "basic" && (/\.(png|jpg|jpeg|svg|webp|ico)$/i.test(url.pathname) ||
           /\/globe\/world\.json$/.test(url.pathname) ||
-          ((/\/vendor\/firebase\//.test(url.pathname) || /\/(status|states|globe|preview)(_i18n)?\.(js|css)$/.test(url.pathname)) &&
+          ((/\/vendor\/firebase\//.test(url.pathname) || /\/(status|states|globe|preview|reads|division)(_i18n)?\.(js|css)$/.test(url.pathname)) &&
             /[?&]v=/.test(url.search)))) {
           var copy = res.clone();
           caches.open(RUNTIME_CACHE).then(function (cache) { cache.put(request, copy); });

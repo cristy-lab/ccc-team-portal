@@ -1,0 +1,94 @@
+/* CCC Team Portal Choose your division, lazily loaded with division.js and division_i18n.js.
+   The colours come from the app's own variables, so dark mode follows the phone. */
+
+.dv { padding-bottom: 32px; }
+.dv-intro { margin: 0 0 20px; }
+.dv-wait { min-height: 120px; }
+
+/* A question: the step, then the question itself, as the fieldset's legend. */
+.dv-set { margin: 0; padding: 0; border: 0; min-width: 0; }
+.dv-set legend { display: grid; gap: 4px; margin: 0 0 12px; padding: 0; }
+.dv-step {
+  font: 700 0.75rem var(--sans); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted);
+}
+.dv-q { font: 700 1.375rem/1.25 var(--serif); color: var(--text); }
+.dv-note { margin: 0 0 12px; color: var(--muted); }
+
+/* The options: the app's own choice buttons. Regions two by two, supervisors one per row. */
+.dv-regions { margin: 0; }
+.dv-list { display: grid; gap: 10px; }
+.dv-list .choice-face { justify-content: flex-start; text-align: left; padding: 12px 16px; }
+.dv-list.is-invalid .choice-face { border-color: var(--danger-text); }
+.dv-face { display: grid; gap: 2px; }
+.dv-face-sub { font-size: 0.875rem; font-weight: 500; opacity: 0.85; }
+.dv-choice { min-width: 0; }
+.dv-choice .choice-face { overflow-wrap: anywhere; }
+
+.dv-link { justify-self: center; }
+.dv-later { margin: 8px 0 0; text-align: center; }
+.dv-later .link-btn { color: var(--muted); font-weight: 600; }
+
+/* Step two: the region already chosen, with a way back. */
+.dv-picked {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0 0 18px; padding: 10px 14px;
+  border-radius: var(--radius-sm); background: var(--lblue-tint); color: var(--text);
+}
+.dv-picked-label { font-size: 0.875rem; color: var(--muted); }
+.dv-picked-value { font-weight: 700; flex: 1; min-width: 0; }
+.dv .msg-box { margin-top: 18px; }
+
+/* Saved. */
+.dv-done { text-align: center; padding: 24px 4px 0; }
+.dv-done-mark {
+  display: inline-grid; place-items: center; width: 64px; height: 64px; border-radius: 50%;
+  background: var(--success-bg); color: var(--success-text);
+}
+.dv-done-mark svg { width: 32px; height: 32px; }
+.dv-done h1 { margin: 14px 0 6px; font: 700 1.75rem var(--serif); }
+.dv-done > p { margin: 0 0 18px; color: var(--muted); }
+.dv-sum {
+  display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0 auto; max-width: 22rem;
+  padding: 14px 16px; border-radius: var(--radius-sm); background: var(--surface); border: 1px solid var(--line);
+  text-align: left;
+}
+.dv-sum dt { color: var(--muted); font-size: 0.9375rem; }
+.dv-sum dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+
+/* The office's review. */
+.dv-h2 { margin: 24px 0 10px; font: 700 1.125rem var(--sans); }
+.dv-cards { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.dv-card {
+  display: grid; gap: 10px; padding: 14px 16px; border-radius: var(--radius); border: 1px solid var(--line);
+  background: var(--surface); box-shadow: var(--shadow-sm);
+}
+.dv-card-wait { border-style: dashed; border-color: var(--line-strong); box-shadow: none; }
+.dv-card-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
+.dv-name { margin: 0; font: 700 1.0625rem var(--sans); color: var(--text); }
+.dv-sum-row { margin: 0; max-width: none; padding: 0; border: 0; background: transparent; }
+.dv-meta { margin: 0; font-size: 0.875rem; color: var(--muted); }
+.dv-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.btn.dv-small { width: auto; flex: 1 1 8rem; min-height: 48px; font-size: 16px; padding: 0 16px; }
+.btn.dv-danger { background: var(--danger-text); color: #FFFCFC; }
+.dv-editor, .dv-confirm {
+  display: grid; gap: 8px; padding: 12px; border-radius: var(--radius-sm); background: var(--gray-tint);
+}
+.dv-confirm p { margin: 0; font-weight: 600; }
+.dv-label { font-size: 0.875rem; font-weight: 700; color: var(--text); }
+.dv-select {
+  width: 100%; min-height: 48px; padding: 0 12px; border-radius: var(--radius-sm);
+  border: 1px solid var(--line-strong); background: var(--surface); color: var(--text); font: 600 1rem var(--sans);
+}
+.dv-select:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.dv-ok {
+  display: flex; align-items: center; gap: 8px; margin: 0 0 12px; padding: 10px 14px; border-radius: var(--radius-sm);
+  background: var(--success-bg); color: var(--success-text); font-weight: 600;
+}
+.dv-ok svg { width: 20px; height: 20px; flex: none; }
+.dv-empty {
+  margin: 0; padding: 22px 16px; border-radius: var(--radius); border: 1px dashed var(--line-strong);
+  text-align: center; color: var(--muted);
+}
+
+@media (prefers-color-scheme: dark) {
+  .btn.dv-danger { background: #F28B7A; color: #1B175A; }
+}
