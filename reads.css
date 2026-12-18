@@ -26,11 +26,14 @@
 .rd-count { margin: 0 0 10px; color: var(--muted); font-size: 0.875rem; }
 .rd-cards { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
 .rd-card {
-  position: relative; display: grid; gap: 6px; width: 100%; text-align: left; cursor: pointer;
-  padding: 16px 48px 16px 18px; border-radius: var(--radius); border: 1px solid var(--line);
+  position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 12px; align-items: center;
+  width: 100%; text-align: left; cursor: pointer;
+  padding: 12px 44px 12px 12px; border-radius: var(--radius); border: 1px solid var(--line);
   border-left: 5px solid var(--rd-tone); background: var(--surface); color: var(--text);
   box-shadow: var(--shadow-sm); font: inherit;
 }
+.rd-card-copy { grid-column: 2; min-width: 0; display: grid; gap: 4px; }
 .rd-card:active { transform: scale(0.99); }
 .rd-kicker {
   display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
@@ -46,6 +49,38 @@
 .rd-tone-lib { --rd-tone: var(--blue); }
 .rd-tone-biz { --rd-tone: var(--peach); }
 
+/* The book itself. The painted face is the title and author, and it stays until a real cover loads. */
+.rd-cover {
+  position: relative; display: block; grid-column: 1; grid-row: 1; align-self: center; justify-self: start;
+  overflow: hidden; border-radius: 3px 8px 8px 3px; background: var(--navy);
+  -webkit-user-select: none; user-select: none;
+  border: 1px solid rgba(27, 23, 90, 0.28);
+  box-shadow: 0 1px 2px rgba(27, 23, 90, 0.16), 0 6px 14px rgba(27, 23, 90, 0.08);
+}
+.rd-cover-card { width: 64px; height: 96px; }
+.rd-cover-paper { width: 92px; height: 138px; }
+.rd-cover-fallback {
+  position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: 4px;
+  padding: 10px 7px 8px 12px; color: #FFFCFC;
+  background:
+    linear-gradient(var(--rd-tone, var(--navy)), var(--rd-tone, var(--navy))) 0 0 / 100% 4px no-repeat,
+    linear-gradient(90deg, rgba(0, 0, 0, 0.34), rgba(0, 0, 0, 0.34) 5px, rgba(255, 255, 255, 0.16) 6px, rgba(255, 255, 255, 0) 16px),
+    var(--navy);
+}
+.rd-cover-name, .rd-cover-by {
+  display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden;
+}
+.rd-cover-name { font: 700 0.75rem/1.2 var(--serif); -webkit-line-clamp: 5; }
+.rd-cover-by { font: 600 0.625rem/1.25 var(--sans); letter-spacing: 0.01em; opacity: 0.9; -webkit-line-clamp: 2; }
+.rd-cover-paper .rd-cover-name { font-size: 0.875rem; -webkit-line-clamp: 6; }
+.rd-cover-paper .rd-cover-by { font-size: 0.75rem; }
+.rd-cover-img {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center center;
+  opacity: 0; transition: opacity 160ms ease;
+}
+.rd-cover-on .rd-cover-img { opacity: 1; }
+.rd-cover-on .rd-cover-fallback { opacity: 0; }
+
 .rd-empty {
   padding: 28px 20px; border-radius: var(--radius); background: var(--surface); border: 1px dashed var(--line-strong);
   text-align: center;
@@ -59,6 +94,10 @@
   max-width: 40rem; margin: 0 auto; padding: 24px 20px 28px; border-radius: var(--radius);
   background: var(--surface); color: var(--text); border-top: 5px solid var(--rd-tone); box-shadow: var(--shadow-sm);
 }
+.rd-paper-head {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 16px; align-items: center;
+}
+.rd-paper-copy { grid-column: 2; min-width: 0; }
 .rd-paper-kicker { margin: 0 0 10px; font: 700 0.75rem var(--sans); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
 .rd-paper-title { margin: 0 0 10px; font: 700 1.625rem/1.25 var(--serif); color: var(--text); }
 .rd-paper-title:focus { outline: none; }
@@ -89,15 +128,20 @@
 @media (prefers-color-scheme: dark) {
   .rd-tone-rg { --rd-tone: var(--lblue); }
   .rd-paper, .rd-card, .rd-next { box-shadow: none; }
+  .rd-cover { border-color: rgba(255, 255, 255, 0.22); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35); }
   .rd-text { color: #F1EFFA; }
 }
 
 @media (max-width: 360px) {
   .rd-paper { padding: 20px 16px 24px; }
+  .rd-paper-head { column-gap: 12px; }
+  .rd-cover-card { width: 56px; height: 84px; }
+  .rd-cover-paper { width: 76px; height: 114px; }
   .rd-text { font-size: 1.125rem; }
   .rd-paper-title { font-size: 1.4375rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .rd-card:active { transform: none; }
+  .rd-cover-img { transition: none; }
 }
