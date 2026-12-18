@@ -654,8 +654,8 @@
     wishPending: {} // person id -> {emoji: true} while a wish is on its way
   };
 
-  var ROUTES = ["login", "choose", "verify", "home", "calendar", "request", "requests", "done", "training", "welcome", "messages", "chat", "status", "states", "values", "wall", "pay", "reads", "division", "divisions"];
-  var AUTH_ROUTES = { home: 1, calendar: 1, request: 1, requests: 1, done: 1, training: 1, welcome: 1, messages: 1, chat: 1, status: 1, states: 1, values: 1, wall: 1, pay: 1, reads: 1, division: 1, divisions: 1 };
+  var ROUTES = ["login", "choose", "verify", "home", "calendar", "request", "requests", "done", "training", "welcome", "messages", "chat", "status", "states", "values", "supplies", "wall", "pay", "reads", "division", "divisions"];
+  var AUTH_ROUTES = { home: 1, calendar: 1, request: 1, requests: 1, done: 1, training: 1, welcome: 1, messages: 1, chat: 1, status: 1, states: 1, values: 1, supplies: 1, wall: 1, pay: 1, reads: 1, division: 1, divisions: 1 };
   // states (0.4.0) is not here on purpose: it needs no dashboard, so a failing one cannot stop it.
   var DATA_ROUTES = { home: 1, calendar: 1, requests: 1 };
   var OPEN_RE = /^([do]:[A-Za-z0-9_.]{1,64}|g:[a-z0-9]+(-[a-z0-9]+)*)$/;
@@ -1053,6 +1053,8 @@
     // 0.4.5: Core values. The strings file comes first, because loadBundle sets async = false,
     // so the words are in place before the screen code that reads them runs.
     values: { route: "values", js: ["values_i18n.js", "values.js"] },
+    // 0.5.4-6: the Cleaning kit. Strings first, like every other bundle.
+    supplies: { route: "supplies", js: ["supplies_i18n.js", "supplies.js"] },
     // 0.5.0: the team wall. Strings first, like every other bundle, so the words are in place
     // before the screen that reads them runs.
     wall: { route: "wall", js: ["wall_i18n.js", "wall.js"] },
@@ -1681,6 +1683,8 @@
       // tile that is not a task: Cristy asked for the values to be in the app where the team can
       // find them, rather than only on the office wall and in the welcome handout.
       tile({ route: "values", icon: "gem", tone: "ti-navy", title: t("tile_values_title"), sub: t("tile_values_sub") }),
+      // Cleaning kit (0.5.4-6). Everybody sees it, and like Core values it asks the backend nothing.
+      tile({ route: "supplies", icon: "briefcase", tone: "ti-lblue", title: t("tile_supplies_title"), sub: t("tile_supplies_sub") }),
       // Where we work (0.4.5). Cristy asked for a tile: "I want a tile." The globe by the
       // greeting stays, because it is part of that picture, not a button competing with this one.
       tile({ route: "states", icon: "pin", tone: "ti-lblue", title: t("tile_states_title"), sub: t("tile_states_sub") }),
@@ -2935,6 +2939,17 @@
     return h("div", { class: "cv" }, [
       h("div", { class: "page-head" }, [backButton("home"), h("h1", { text: t("tile_values_title") })]),
       bundleWait("values")
+    ]);
+  };
+
+  /* Cleaning kit (0.5.4-6): the whole screen comes from the Supplies bundle, fetched when the tile
+     is opened. Like Core values it needs no backend and no dashboard, so it is not in DATA_ROUTES,
+     and it holds nothing about the person. */
+  SCREENS.supplies = function () {
+    if (bundleReady("supplies") && root.CCCSupplies) return root.CCCSupplies.screen();
+    return h("div", { class: "sk" }, [
+      h("div", { class: "page-head" }, [backButton("home"), h("h1", { text: t("tile_supplies_title") })]),
+      bundleWait("supplies")
     ]);
   };
 
