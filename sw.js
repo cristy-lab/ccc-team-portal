@@ -36,6 +36,10 @@
  *   * The Reads bundle (Daily Reads, owner only), web/reads_i18n.js, web/reads.js and web/reads.css:
  *     the Status rule. One person can open it, so it is kept once seen with its ?v=, never in SHELL.
  *     The reads themselves only ever travel in POST answers, which this worker never touches.
+ *     0.5.4-9 adds the book cover. reads.js and reads.css are still requested as ?v= of the app
+ *     version, so a cache miss reloads them and does not keep the copy from 0.5.4-8. Cover pictures
+ *     are another origin (Open Library, the Internet Archive, Google Books). This worker never
+ *     sees them, and it never stores them.
  *   * The Division bundle (docs/API.md 21): the Status rule, kept once seen, never in SHELL.
  *   * The Globe bundle (0.4.1), web/globe.js, web/globe.css and web/img/globe/world.json: the same
  *     rule again, and never in SHELL. Home asks for them after it has already drawn.
@@ -48,7 +52,7 @@
  *     phone at every release. They are kept in the runtime cache after a panel has opened once.
  *   * A push (0.3.7) shows exactly one notice, from data.title and data.body only. A tap opens its chat.
  */
-var CACHE_VERSION = "0.5.4-8";
+var CACHE_VERSION = "0.5.4-9";
 var SHELL_CACHE = "ccc-shell-" + CACHE_VERSION;
 var RUNTIME_CACHE = "ccc-runtime-" + CACHE_VERSION;
 var ASSET_VERSION = "0.5.4";
@@ -127,9 +131,11 @@ self.addEventListener("activate", function (event) {
   );
 });
 
-/* The kit bundle keeps the app version in its ?v=, so a release has to reload it on a miss. */
+/* The kit (0.5.4-8) and Daily Reads (0.5.4-9) keep the app version in their ?v=, so a release has to
+   reload them on a miss rather than reuse the browser's old copy. */
 function load(request, url) {
-  if (/\/supplies(_i18n)?\.(js|css)$/.test(url.pathname) || /\/img\/supplies\//.test(url.pathname)) {
+  if (/\/supplies(_i18n)?\.(js|css)$/.test(url.pathname) || /\/img\/supplies\//.test(url.pathname) ||
+      /\/reads(_i18n)?\.(js|css)$/.test(url.pathname)) {
     try { return fetch(new Request(request, { cache: "reload" })); } catch (e) { /* use the request as it arrived */ }
   }
   return fetch(request);
