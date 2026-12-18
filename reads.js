@@ -25,7 +25,10 @@
   }
 
   function t(key, vars) { return P.t(key, vars); }
-  function el(tag, attrs, kids) { return P.h(tag, attrs, kids); }
+  function el(tag, attrs, kids) {
+    if (!P) P = root.CCCPortal;
+    return P.h(tag, attrs, kids);
+  }
   function lang() { return P.state.lang; }
   function arr(a) { return Array.isArray(a) ? a : []; }
   function str(s) { return typeof s === "string" ? s : ""; }
@@ -109,24 +112,38 @@
   }
 
   /* ---- The book cover ----
-   * Drawn with the words, never waited on. cover_url wins when it is a safe picture address.
-   * Otherwise the title and author are matched to Open Library, then Google Books. The painted
-   * cover (title and author) stays up when she is offline, when nothing matches, or when the
-   * picture fails. Hosts here have to stay in the img-src and connect-src of index.html.
+   * Drawn with the words, never waited on. A safe cover_url is tried first. Otherwise the title
+   * and author are matched to Open Library, then Google Books. Several picture addresses can
+   * belong to one book (Open Library id, then ISBN, then Google). A picture that 404s is not
+   * remembered as a miss until every candidate has failed. The painted cover (title and author)
+   * stays up when she is offline, when nothing matches, or when every picture fails.
+   * Hosts here have to stay in the img-src and connect-src of index.html.
+   * The lookup never sends her token: credentials are omitted and the token is not in the URL.
+   *
+   * ccc.rd.covers generation 2 drops misses saved by 0.5.4-9 and 0.5.4-10 (3-day and 12-hour),
+   * so a phone that already opened Daily Reads looks those books up again. A real picture address
+   * from that older cache is still used.
    */
 
   var COVER_STORE = "ccc.rd.covers";
+  var COVER_GEN = 2;
   var COVER_MISS_MS = 3 * 24 * 60 * 60 * 1000;
   var COVER_NOISE = [
     "workbook", "study guide", "book summary", "summary of", "chapter summary",
     "box set", "boxed set", "collection set", "books collection", "omnibus",
     "cliff notes", "sparknotes", "digest edition"
   ];
-  var coverMem = null, coverPending = {}, coverFail = {};
+  var HONORIFIC = { dr: 1, mr: 1, mrs: 1, ms: 1, miss: 1, prof: 1, professor: 1, sir: 1 };
+  var SUFFIX = { jr: 1, sr: 1, ii: 1, iii: 1, iv: 1, phd: 1, md: 1, esq: 1 };
+  var coverMem = null, coverJobs = {}, coverSkip = {}, coverInflight = {};
+  var gbTail = Promise.resolve();
+  var readsOpen = false;
 
   function fold(s) {
-    var t = str(s).toLowerCase().replace(/[\u2018\u2019\u201c\u201d]/g, "").replace(/&/g, " and ");
+    var t = str(s).toLowerCase().replace(/[\u2018\u2019\u201c\u201d]/g, "'").replace(/&/g, " and ");
     try { t = t.normalize("NFD").replace(/[\u0300-\u036f]/g, ""); } catch (e) { /* old webview: skip accents */ }
+    /* Apostrophes and hyphens inside a word stay one word, so "it's" and "anti-fragile" still match. */
+    t = t.replace(/([a-z0-9])['-]+([a-z0-9])/g, "$1$2");
     return t.replace(/[^a-z0-9]+/g, " ").replace(/^\s+|\s+$/g, "").replace(/\s+/g, " ");
   }
   function coverId(book, author) { return fold(book) + "|" + fold(author); }
@@ -141,27 +158,66 @@
     for (i = 0; i < COVER_NOISE.length; i++) {
       if (got.indexOf(COVER_NOISE[i]) >= 0 && want.indexOf(COVER_NOISE[i]) < 0) return true;
     }
-    return got.indexOf(" summary") >= 0 && want.indexOf("summary") < 0;
+    if (hasWord(got, "summary") && !hasWord(want, "summary")) return true;
+    if (hasWord(got, "summaries") && !hasWord(want, "summaries")) return true;
+    return false;
   }
-  /* 3 is the same title. 2 is the same title plus a subtitle on one side. */
+  function titleWords(s) { return fold(s).split(" ").filter(Boolean); }
+  /* Drop a leading article so "The 48 Laws of Power" and "48 Laws of Power" are the same book. */
+  function coreTitle(words) {
+    var w = words.slice();
+    if (w.length > 1 && (w[0] === "the" || w[0] === "a" || w[0] === "an")) w.shift();
+    return w;
+  }
+  function isPrefixWords(longer, shorter) {
+    var i;
+    if (!shorter.length || shorter.length > longer.length) return false;
+    for (i = 0; i < shorter.length; i++) if (longer[i] !== shorter[i]) return false;
+    return true;
+  }
+  /* 3 is the same title. 2 is that title plus a subtitle, a leading article, or punctuation. */
   function rankTitle(want, got) {
-    var a = fold(want), b = fold(got);
+    var a = fold(want), b = fold(got), aw, bw, extra;
     if (!a || !b || noisy(b, a)) return 0;
     if (a === b) return 3;
-    if (a.indexOf(" ") < 0 && a.length < 8) return 0;
-    if (b.indexOf(a + " ") === 0 && b.length - a.length <= 80) return 2;
-    if (a.indexOf(b + " ") === 0 && a.length - b.length <= 80 && (b.indexOf(" ") >= 0 || b.length >= 8)) return 2;
+    aw = coreTitle(a.split(" "));
+    bw = coreTitle(b.split(" "));
+    if (!aw.length || !bw.length) return 0;
+    if (aw.join(" ") === bw.join(" ")) return 3;
+    if (isPrefixWords(bw, aw)) {
+      extra = bw.slice(aw.length).join(" ");
+      if (extra.length <= 80) return 2;
+      return 0;
+    }
+    if (isPrefixWords(aw, bw)) {
+      extra = aw.slice(bw.length).join(" ");
+      if (extra.length <= 80) return 2;
+    }
     return 0;
   }
+  function nameList(names) {
+    if (Array.isArray(names)) return names;
+    if (typeof names === "string" && names.trim()) return [names];
+    return [];
+  }
+  function authorTokens(name) {
+    var parts = fold(name).split(" ").filter(Boolean);
+    while (parts.length && HONORIFIC[parts[0]]) parts.shift();
+    while (parts.length && SUFFIX[parts[parts.length - 1]]) parts.pop();
+    return parts;
+  }
+  /* Last name, including a short one (Lee, Li) and "Last, First". A suffix or title does not have to appear on both sides. */
   function authorOk(author, names) {
-    var words = fold(author).split(" ").filter(function (w) { return w.length >= 2; });
-    if (!words.length) return false;
-    var blob = fold(arr(names).join(" "));
-    var last = words[words.length - 1];
-    if (last.length >= 4 && hasWord(blob, last)) return true;
-    if (words.length < 2) return false;
-    for (var i = 0; i < words.length; i++) if (!hasWord(blob, words[i])) return false;
-    return true;
+    var raw = str(author).trim(), comma, surnameWords, surname, min, blob;
+    if (!raw) return false;
+    blob = fold(nameList(names).join(" "));
+    if (!blob) return false;
+    comma = raw.indexOf(",") >= 0 ? raw.split(",") : null;
+    surnameWords = authorTokens(comma ? comma[0] : raw);
+    if (!surnameWords.length) return false;
+    surname = surnameWords[surnameWords.length - 1];
+    min = surnameWords.length === 1 ? 2 : 3;
+    return surname.length >= min && hasWord(blob, surname);
   }
   function titleAloneOk(book, rank) {
     if (rank < 3) return false;
@@ -185,11 +241,27 @@
   }
   function coverMap() {
     if (coverMem) return coverMem;
-    coverMem = {};
-    try {
-      var raw = JSON.parse(root.localStorage.getItem(COVER_STORE) || "");
-      if (raw && typeof raw === "object" && !Array.isArray(raw)) coverMem = raw;
-    } catch (e) { /* empty, blocked, or not JSON */ }
+    var raw = null, kept = {}, migrated = false, row, safe;
+    try { raw = JSON.parse(root.localStorage.getItem(COVER_STORE) || ""); }
+    catch (e) { raw = null; }
+    if (raw && typeof raw === "object" && !Array.isArray(raw) && raw.gen === COVER_GEN &&
+      raw.rows && typeof raw.rows === "object" && !Array.isArray(raw.rows)) {
+      coverMem = raw.rows;
+      return coverMem;
+    }
+    /* Older saves were a flat map and treated a 404, a rate limit, or a near-miss as "no cover"
+       for hours or days. Keep a real picture address. Drop every miss so it is looked up again. */
+    if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+      Object.keys(raw).forEach(function (key) {
+        if (key === "gen" || key === "rows") return;
+        row = raw[key];
+        safe = row && typeof row === "object" ? safeCover(row.u) : "";
+        if (safe) kept[key] = { u: safe, t: typeof row.t === "number" ? row.t : Date.now() };
+      });
+      migrated = true;
+    }
+    coverMem = kept;
+    if (migrated) saveCovers();
     return coverMem;
   }
   function saveCovers() {
@@ -198,17 +270,23 @@
       keys.sort(function (a, b) { return ((map[a] && map[a].t) || 0) - ((map[b] && map[b].t) || 0); });
       for (i = 0; i < keys.length - 80; i++) delete map[keys[i]];
     }
-    try { root.localStorage.setItem(COVER_STORE, JSON.stringify(map)); }
+    try { root.localStorage.setItem(COVER_STORE, JSON.stringify({ gen: COVER_GEN, rows: map })); }
     catch (e) { /* storage blocked or full */ }
   }
   /* A URL, "" when we already know there is no picture, or null when we should look. */
   function storedCover(book, author) {
-    var key = coverId(book, author);
-    if (coverFail[key]) return "";
-    var row = coverMap()[key];
+    var key = coverId(book, author), row, safe, keep, job;
+    if (coverSkip[key]) return "";
+    row = coverMap()[key];
     if (!row || typeof row !== "object") return null;
-    if (row.u) return safeCover(row.u) || null;
-    var keep = typeof row.m === "number" ? row.m : COVER_MISS_MS;
+    if (row.u) {
+      safe = safeCover(row.u);
+      if (!safe) return null;
+      job = coverJobs[key];
+      if (job && job.failed[safe]) return null;
+      return safe;
+    }
+    keep = typeof row.m === "number" ? row.m : COVER_MISS_MS;
     if (row.t && Date.now() - row.t < keep) return "";
     return null;
   }
@@ -220,9 +298,13 @@
     coverMap()[coverId(book, author)] = row;
     saveCovers();
   }
-  function breakCover(key) {
-    coverFail[key] = true;
-    coverMap()[key] = { u: "", t: Date.now() };
+  function forgetCover(book, author, url) {
+    var key = coverId(book, author), map = coverMap(), row = map[key], saved, gone;
+    if (!row || !row.u) return;
+    saved = safeCover(row.u);
+    gone = safeCover(url) || url;
+    if (saved && saved !== gone && saved !== url) return;
+    delete map[key];
     saveCovers();
   }
   function olIdUrl(id) {
@@ -230,15 +312,18 @@
     if (!/^[0-9]{2,12}$/.test(n)) return "";
     return "https://covers.openlibrary.org/b/id/" + n + "-L.jpg?default=false";
   }
-  function olIsbnUrl(list) {
-    var isbn = "", i, s;
+  function olIsbnUrls(list) {
+    var isbn13 = [], isbn10 = [], seen = {};
     arr(list).forEach(function (raw) {
-      if (isbn.length === 13) return;
-      s = String(raw == null ? "" : raw).replace(/[^0-9Xx]/g, "");
-      if (s.length === 13) isbn = s;
-      else if (!isbn && s.length === 10) isbn = s;
+      var s = String(raw == null ? "" : raw).replace(/[^0-9Xx]/g, "");
+      var bucket = s.length === 13 ? isbn13 : s.length === 10 ? isbn10 : null;
+      if (!bucket || seen[s]) return;
+      seen[s] = 1;
+      bucket.push(s);
     });
-    return isbn ? "https://covers.openlibrary.org/b/isbn/" + isbn + "-L.jpg?default=false" : "";
+    return isbn13.concat(isbn10).slice(0, 4).map(function (s) {
+      return "https://covers.openlibrary.org/b/isbn/" + s + "-L.jpg?default=false";
+    });
   }
   function httpsBook(raw) {
     var s = str(raw).trim();
@@ -253,49 +338,77 @@
     }).join("&");
     return u.origin + u.pathname + (q ? "?" + q : "");
   }
-  function gbImage(links) {
-    if (!links || typeof links !== "object") return "";
-    var keys = ["extraLarge", "large", "medium", "small", "thumbnail", "smallThumbnail"], i, url;
+  function gbImages(links) {
+    var keys = ["extraLarge", "large", "medium", "small", "thumbnail", "smallThumbnail"], out = [], i, url;
+    if (!links || typeof links !== "object") return out;
     for (i = 0; i < keys.length; i++) {
       url = httpsBook(links[keys[i]]);
-      if (url) return url;
+      if (url && out.indexOf(url) < 0) out.push(url);
     }
-    return "";
+    return out;
   }
+  function rowUrls(row) {
+    var urls = [];
+    if (row.urls && row.urls.length) {
+      row.urls.forEach(function (u) {
+        var safe = safeCover(u);
+        if (safe && urls.indexOf(safe) < 0) urls.push(safe);
+      });
+    } else if (row.url) {
+      var one = safeCover(row.url);
+      if (one) urls.push(one);
+    }
+    return urls;
+  }
+  function authorsMatch(book, author, row, rank) {
+    var named = nameList(row.authors).length > 0;
+    if (fold(author)) {
+      if (named) return authorOk(author, row.authors);
+      return titleAloneOk(book, rank);
+    }
+    return titleAloneOk(book, rank);
+  }
+  /* Every picture for the best matching book, best match first. Not a single URL. */
   function pickMatch(book, author, rows) {
-    var best = "", bestScore = 0, bestAt = 999;
-    arr(rows).forEach(function (row, i) {
+    var best = [], bestScore = 0;
+    arr(rows).forEach(function (row) {
+      var rank, urls, score;
       if (!row) return;
-      var rank = rankTitle(book, row.title);
-      if (!rank) return;
-      if (fold(author) ? !authorOk(author, row.authors) : !titleAloneOk(book, rank)) return;
-      if (!row.url) return;
-      var score = rank * 10 + (row.prefer ? 1 : 0);
-      if (score > bestScore || (score === bestScore && i < bestAt)) {
-        best = row.url;
+      rank = rankTitle(book, row.title);
+      if (!rank || !authorsMatch(book, author, row, rank)) return;
+      urls = rowUrls(row);
+      if (!urls.length) return;
+      score = rank * 10 + (row.prefer ? 1 : 0);
+      if (score > bestScore) {
         bestScore = score;
-        bestAt = i;
+        best = urls.slice();
+      } else if (score === bestScore) {
+        urls.forEach(function (u) { if (best.indexOf(u) < 0) best.push(u); });
       }
     });
     return best;
   }
   function pickOl(book, author, docs) {
     return pickMatch(book, author, arr(docs).map(function (d) {
+      var byId, urls;
       if (!d || typeof d !== "object") return null;
-      var byId = olIdUrl(d.cover_i);
-      return { title: d.title, authors: d.author_name, url: byId || olIsbnUrl(d.isbn), prefer: !!byId };
+      byId = olIdUrl(d.cover_i);
+      urls = [];
+      if (byId) urls.push(byId);
+      olIsbnUrls(d.isbn).forEach(function (u) { urls.push(u); });
+      return { title: d.title, authors: d.author_name, urls: urls, prefer: !!byId };
     }));
   }
   function pickGb(book, author, items) {
     return pickMatch(book, author, arr(items).map(function (item) {
       var info = item && item.volumeInfo;
       if (!info) return null;
-      return { title: info.title, authors: info.authors, url: gbImage(info.imageLinks), prefer: true };
+      return { title: info.title, authors: info.authors, urls: gbImages(info.imageLinks), prefer: true };
     }));
   }
   function getJSON(url) {
     var ctrl = typeof root.AbortController === "function" ? new root.AbortController() : null;
-    var timer = ctrl ? root.setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 8000) : 0;
+    var timer = ctrl ? root.setTimeout(function () { try { ctrl.abort(); } catch (e2) {} }, 8000) : 0;
     var opts = { method: "GET", credentials: "omit", referrerPolicy: "no-referrer" };
     var pending;
     if (ctrl) opts.signal = ctrl.signal;
@@ -318,32 +431,148 @@
     if (author) url += "&author=" + encodeURIComponent(author);
     return getJSON(url).then(function (data) { return arr(data && data.docs); });
   }
+  function olPick(docs, book, author) { return pickOl(book, author, docs); }
   function olSearch(book, author) {
     return olQuery(book, author).then(function (docs) {
-      var url = pickOl(book, author, docs);
-      if (url || !fold(author)) return url || "";
-      if (docs.length) return "";
-      return olQuery(book, "").then(function (more) { return pickOl(book, author, more) || ""; });
+      var urls = olPick(docs, book, author);
+      if (urls.length || !fold(author)) return urls;
+      return olQuery(book, "").then(function (more) { return olPick(more, book, author); });
+    }, function (err) {
+      if (!fold(author)) throw err;
+      return olQuery(book, "").then(function (more) { return olPick(more, book, author); });
     });
   }
-  var googleDown = false;
-  function gbSearch(book, author) {
-    if (googleDown) return Promise.reject(new Error("cover"));
+  function gbFetch(book, author) {
     var q = "intitle:\"" + book.replace(/"/g, " ") + "\"";
     if (author) q += " inauthor:\"" + author.replace(/"/g, " ") + "\"";
     var url = "https://www.googleapis.com/books/v1/volumes?printType=books&maxResults=5&fields=" +
       encodeURIComponent("items(volumeInfo/title,volumeInfo/authors,volumeInfo/imageLinks)") +
       "&q=" + encodeURIComponent(q);
-    return getJSON(url).then(function (data) {
-      return pickGb(book, author, data && data.items) || "";
+    var run = gbTail.then(function () { return getJSON(url); });
+    gbTail = run.then(function () { return null; }, function () { return null; });
+    return run.then(function (data) { return pickGb(book, author, data && data.items); });
+  }
+  /* One retry on a transport error. An empty answer with an author is asked once by title alone.
+     A failure here is that request's alone: the next book still asks Google. */
+  function gbOnce(book, author) {
+    return gbFetch(book, author).then(null, function () { return gbFetch(book, author); });
+  }
+  function gbSearch(book, author) {
+    return gbOnce(book, author).then(function (urls) {
+      if (urls.length || !fold(author)) return urls;
+      return gbOnce(book, "");
+    });
+  }
+  function jobFor(book, author) {
+    var key = coverId(book, author), job = coverJobs[key];
+    if (!job) {
+      job = coverJobs[key] = {
+        key: key, book: book, author: author, urls: [], failed: {},
+        ol: false, olAnswered: false, gb: false, gbAnswered: false, loaded: false, gbPromise: null
+      };
+    }
+    return job;
+  }
+  function addUrls(job, urls) {
+    arr(urls).forEach(function (u) {
+      var safe = safeCover(u);
+      if (!safe || job.failed[safe] || job.urls.indexOf(safe) >= 0) return;
+      job.urls.push(safe);
+    });
+  }
+  function nextUrl(job) {
+    var i;
+    for (i = 0; i < job.urls.length; i++) if (!job.failed[job.urls[i]]) return job.urls[i];
+    return "";
+  }
+  function rememberMiss(book, author) {
+    var job = jobFor(book, author), cur;
+    if (job.loaded || !online() || !fold(book)) return;
+    cur = storedCover(book, author);
+    if (cur) return;
+    storeCover(book, author, "");
+  }
+  function askGoogle(job) {
+    if (job.gbPromise) return job.gbPromise;
+    job.gb = true;
+    job.gbPromise = gbSearch(job.book, job.author).then(function (urls) {
+      job.gbAnswered = true;
+      addUrls(job, urls);
+      var next = nextUrl(job);
+      /* A miss is saved only when Open Library answered too. A dead catalog is tried again next visit. */
+      if (!next && job.olAnswered) rememberMiss(job.book, job.author);
+      else if (!next) coverSkip[job.key] = true;
+      return next || "";
+    }, function () {
+      /* Google did not answer. Remember it for this visit only, not for three days. */
+      coverSkip[job.key] = true;
+      return "";
+    });
+    return job.gbPromise;
+  }
+  /* The next picture to try, or "" when the painted cover should stay. Does not write a hit:
+     the picture is saved only after it actually loads. */
+  function lookupCovers(book, author) {
+    var job, known, pending, p;
+    if (!fold(book) || !online()) return Promise.resolve("");
+    job = jobFor(book, author);
+    if (coverSkip[job.key]) return Promise.resolve("");
+    if (coverInflight[job.key]) return coverInflight[job.key];
+    known = storedCover(book, author);
+    if (known === "") return Promise.resolve("");
+    if (known && !job.failed[known]) return Promise.resolve(known);
+    pending = nextUrl(job);
+    if (pending) return Promise.resolve(pending);
+    if (job.ol) {
+      if (!job.gb) return askGoogle(job);
+      if (!job.gbAnswered && job.gbPromise) return job.gbPromise;
+      return Promise.resolve(nextUrl(job));
+    }
+    job.ol = true;
+    p = olSearch(book, author).then(function (urls) {
+      job.olAnswered = true;
+      addUrls(job, urls);
+      var next = nextUrl(job);
+      if (next) return next;
+      return askGoogle(job);
+    }, function () { return askGoogle(job); });
+    coverInflight[job.key] = p;
+    return p.then(function (url) {
+      if (coverInflight[job.key] === p) delete coverInflight[job.key];
+      return url || "";
     }, function (err) {
-      googleDown = true;
+      if (coverInflight[job.key] === p) delete coverInflight[job.key];
       throw err;
     });
   }
+  function imageLoaded(book, author, url) {
+    var safe = safeCover(url), job;
+    if (!safe || !fold(book)) return;
+    job = jobFor(book, author);
+    job.loaded = true;
+    delete coverSkip[job.key];
+    storeCover(book, author, safe);
+  }
+  function imageFailed(book, author, url) {
+    var job = jobFor(book, author), safe = safeCover(url) || str(url);
+    if (safe) job.failed[safe] = true;
+    forgetCover(book, author, safe);
+    function go() {
+      var next = nextUrl(job);
+      if (next) return Promise.resolve(next);
+      if (!job.ol && !coverSkip[job.key]) return lookupCovers(book, author);
+      if (!job.gb) return askGoogle(job);
+      if (!job.gbAnswered && job.gbPromise) return job.gbPromise.then(function (nextUrl) { return nextUrl || ""; });
+      if (job.gbAnswered && job.olAnswered) rememberMiss(book, author);
+      else coverSkip[job.key] = true;
+      return Promise.resolve("");
+    }
+    if (coverInflight[job.key]) return coverInflight[job.key].then(go, go);
+    return go();
+  }
   function showCover(key, url) {
     var safe = safeCover(url);
-    if (!safe || coverFail[key]) return;
+    if (!safe || !doc || !doc.querySelectorAll) return;
     var nodes = doc.querySelectorAll(".rd-cover"), i, box;
     for (i = 0; i < nodes.length; i++) {
       box = nodes[i];
@@ -351,55 +580,41 @@
       mountImg(box, safe, true);
     }
   }
-  function resolveCover(book, author) {
-    var key = coverId(book, author), known, settled = false;
-    if (coverPending[key] || coverFail[key] || !fold(book)) return;
-    known = storedCover(book, author);
-    if (known !== null) {
-      if (known) showCover(key, known);
-      return;
-    }
-    /* hit: a picture. miss: both catalogs answered and neither had one. soft: Open Library had
-       none and Google did not answer, remembered for 12 hours so the next open does not ask again. */
-    function finish(url, kind) {
-      if (settled) return;
-      settled = true;
-      delete coverPending[key];
-      if (coverFail[key]) return;
-      if (kind === "hit" || kind === "miss") storeCover(book, author, url || "");
-      else if (kind === "soft") storeCover(book, author, "", 12 * 60 * 60 * 1000);
-      if (url) showCover(key, url);
-    }
-    coverPending[key] = true;
-    olSearch(book, author).then(function (url) {
-      if (url) { finish(url, "hit"); return; }
-      return gbSearch(book, author).then(function (g) {
-        finish(g || "", g ? "hit" : "miss");
-      }, function () { finish("", "soft"); });
-    }, function () {
-      gbSearch(book, author).then(function (g) {
-        finish(g || "", g ? "hit" : "soft");
-      }, function () { finish("", false); });
-    });
+  function tagCover(box, book, author) {
+    box.setAttribute("data-cover", coverId(book, author));
+    box.setAttribute("data-book", book);
+    box.setAttribute("data-author", author);
   }
   function mountImg(box, url, lookup) {
     if (!url || box.querySelector(".rd-cover-img")) return;
     var img = el("img", { class: "rd-cover-img", alt: "", decoding: "async", referrerpolicy: "no-referrer" });
     var dead = false;
     function fail() {
+      var book, author;
       if (dead) return;
       dead = true;
       if (img.parentNode) img.parentNode.removeChild(img);
       box.classList.remove("rd-cover-on");
-      if (lookup && online()) {
-        var key = box.getAttribute("data-cover");
-        if (key) breakCover(key);
-      }
+      if (!lookup || !online()) return;
+      /* A card that already left the page must not wipe a cover the new card is still loading. */
+      if (doc && typeof doc.contains === "function" && !doc.contains(box)) return;
+      book = box.getAttribute("data-book") || "";
+      author = box.getAttribute("data-author") || "";
+      if (!fold(book)) return;
+      imageFailed(book, author, url).then(function (next) {
+        if (next) showCover(coverId(book, author), next);
+      }, function () {});
     }
     function reveal() {
+      var book, author;
       if (dead) return;
       if (img.naturalWidth > 16 && img.naturalHeight > 16) {
         box.classList.add("rd-cover-on");
+        if (lookup) {
+          book = box.getAttribute("data-book") || "";
+          author = box.getAttribute("data-author") || "";
+          imageLoaded(book, author, url);
+        }
         return;
       }
       fail();
@@ -419,23 +634,37 @@
   function coverEl(r, size) {
     var book = str(r.book).trim(), author = str(r.author).trim();
     var box = el("span", { class: "rd-cover rd-cover-" + size, "aria-hidden": "true" });
-    var given = safeCover(r.cover_url);
+    var given = safeCover(r.cover_url), known;
     box.appendChild(fallbackFace(book || headline(r), author));
-    if (given) {
-      mountImg(box, given, false);
+    if (!fold(book)) {
+      if (given) mountImg(box, given, false);
       return box;
     }
-    if (!fold(book)) return box;
-    var known = storedCover(book, author);
-    var key = coverId(book, author);
-    if (known) {
-      box.setAttribute("data-cover", key);
-      mountImg(box, known, true);
-    } else if (known === null && online() && typeof root.fetch === "function") {
-      box.setAttribute("data-cover", key);
-      root.setTimeout(function () { resolveCover(book, author); }, 0);
+    tagCover(box, book, author);
+    if (given) {
+      addUrls(jobFor(book, author), [given]);
+      mountImg(box, given, true);
+      return box;
+    }
+    known = storedCover(book, author);
+    if (known) mountImg(box, known, true);
+    else if (known === null && online() && typeof root.fetch === "function") {
+      root.setTimeout(function () {
+        lookupCovers(book, author).then(function (url) {
+          if (url) showCover(coverId(book, author), url);
+        }, function () {});
+      }, 0);
     }
     return box;
+  }
+  function resetCovers() {
+    coverMem = null;
+    coverJobs = {};
+    coverSkip = {};
+    coverInflight = {};
+    gbTail = Promise.resolve();
+    readsOpen = false;
+    try { root.localStorage.removeItem(COVER_STORE); } catch (e) { /* storage blocked */ }
   }
   /* The long day for the reading view, the short one for the day picker, which must fit 320 px. */
   function dayLabel(ymd, short) {
@@ -677,14 +906,43 @@
       P = P || root.CCCPortal;
       return screen();
     },
-    /* Leaving the screen, or signing out: the reads go. */
+    /* Leaving the screen, or signing out: the reads go. Coming back tries a catalog
+       that failed on the last visit, without forgetting a picture that did load. */
     route: function (name) {
-      if (name === "reads") return;
+      if (name === "reads") {
+        if (!readsOpen) {
+          readsOpen = true;
+          coverSkip = {};
+          coverJobs = {};
+          coverInflight = {};
+        }
+        return;
+      }
+      readsOpen = false;
       V = null;
     },
     reset: function () { V = null; },
     // For tests/web/reads.html only: the markup reader, and what is in memory.
     bodyNodes: function (body) { P = P || root.CCCPortal; return bodyNodes(body); },
+    /* Cover lookup, for tests/reads_covers.test.js. The screen uses the same functions. */
+    covers: {
+      fold: fold,
+      id: coverId,
+      rankTitle: rankTitle,
+      authorOk: authorOk,
+      safeCover: safeCover,
+      pickOl: pickOl,
+      pickGb: pickGb,
+      stored: storedCover,
+      lookup: lookupCovers,
+      imageFailed: imageFailed,
+      imageLoaded: imageLoaded,
+      reset: resetCovers,
+      mount: function (box, url, book, author) {
+        if (book) tagCover(box, book, author);
+        mountImg(box, url, true);
+      }
+    },
     debug: function () {
       return V && { date: V.date, dates: V.dates.slice(), open: V.open, busy: V.busy, err: V.err, count: reads().length };
     }
