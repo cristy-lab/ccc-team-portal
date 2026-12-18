@@ -771,3 +771,10 @@ html[data-screen="login"] body {
   .spinner { animation: spin 1.6s linear infinite !important; }
   .skeleton { animation: none !important; }
 }
+/* Upcoming birthdays this month banner, top of home */
+.bday-month { margin: 0 0 14px; padding: 10px 14px; border-radius: 16px; border: 1px solid var(--gold-line); background: var(--paper); box-shadow: var(--shadow-sm); color: var(--ink); }
+.bday-month-title { margin: 0 0 8px; font-family: var(--serif); font-size: 16px; font-weight: 700; color: var(--gold-lo); }
+.bday-month-list { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 0; padding: 0; }
+.bday-month-item { padding: 3px 10px; border-radius: 999px; border: 1px solid var(--gold-line); background: var(--surface); font-size: 14px; font-weight: 700; }
+.bday-month-item.is-today { background: var(--navy); border-color: var(--gold); color: var(--gold-hi); }
+@media (prefers-color-scheme: dark) { .bday-month { background: var(--surface); } .bday-month-title { color: var(--gold-hi); } .bday-month-item.is-today { background: #2C2690; } }

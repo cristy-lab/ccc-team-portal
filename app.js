@@ -2361,6 +2361,25 @@
     return h("div", { class: "bdays" }, list.map(function (c) { return birthdayCard(c, list); }));
   }
 
+  /* Upcoming birthdays this month banner, top of home (Cristy, December 17, 2026). Hidden when empty or stale. */
+  function bdayMonthBanner(dash) {
+    var today = dash.pay && dash.pay.server_today, list = dash.upcoming_birthdays;
+    if (!Array.isArray(list) || !I.parseYMD(today) || todayFor(dash, new Date()) !== today) return null;
+    var md = today.slice(5), es = state.lang === "es";
+    list = list.filter(function (x) { return x && typeof x.display_name === "string" && x.display_name.trim() &&
+      typeof x.month_day === "string" && x.month_day.slice(0, 2) === md.slice(0, 2) && x.month_day >= md; });
+    if (!list.length) return null;
+    var title = t("bday_month_title", { month: new Intl.DateTimeFormat(es ? "es-US" : "en-US", { month: "long" }).format(I.parseYMD(today)) });
+    return h("section", { class: "bday-month", "aria-label": title }, [
+      h("p", { class: "bday-month-title", text: "\uD83C\uDF82 " + title }),
+      h("ul", { class: "bday-month-list" }, list.map(function (x) {
+        var now = x.month_day === md;
+        return h("li", { class: "bday-month-item" + (now ? " is-today" : ""),
+          text: x.display_name.trim() + " \u00b7 " + (now ? t("bday_month_today") : I.formatShort(today.slice(0, 4) + "-" + x.month_day, state.lang)) });
+      }))
+    ]);
+  }
+
   SCREENS.home = function () {
     var person = state.person || {};
     var first = typeof person.first_name === "string" ? person.first_name.trim() : "";
@@ -2380,6 +2399,8 @@
       ])
     ];
     var dash = state.dash;
+    var monthBanner = dash && bdayMonthBanner(dash);
+    if (monthBanner) parts.unshift(monthBanner);
     if (!dash) {
       parts.push(dataPlaceholder(true));
       parts.push(footer());

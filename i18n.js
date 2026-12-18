@@ -218,7 +218,9 @@
       wish_err_network: "Your wish was not sent. Check your internet and try again.",
       wish_err_server: "Your wish was not sent. Please try again in a moment.",
       wish_err_rate: "You sent a lot of wishes today. Thank you!",
-      wish_err_over: "This birthday is over. Thank you!"
+      wish_err_over: "This birthday is over. Thank you!",
+      bday_month_title: "Upcoming Birthdays in {month}",
+      bday_month_today: "Today!"
     },
 
     es: {
@@ -422,7 +424,9 @@
       wish_err_network: "Su saludo no se envió. Revise su internet e intente otra vez.",
       wish_err_server: "Su saludo no se envió. Intente otra vez en un momento.",
       wish_err_rate: "Hoy envió muchos saludos. ¡Gracias!",
-      wish_err_over: "Este cumpleaños ya pasó. ¡Gracias!"
+      wish_err_over: "Este cumpleaños ya pasó. ¡Gracias!",
+      bday_month_title: "Próximos cumpleaños de {month}",
+      bday_month_today: "¡Hoy!"
     }
   };
 
