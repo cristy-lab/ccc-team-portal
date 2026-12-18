@@ -41,6 +41,31 @@
 .edu-none-title { font-weight: 700; color: var(--text); font-size: 18px; }
 .edu .empty { margin-top: 16px; }
 
+/* 0.5.4-7: the app walkthrough, above the assigned lessons. Same card as a training row. */
+.edu-guide {
+  margin-top: 4px; margin-bottom: 18px; padding: 14px 16px 16px; border-radius: var(--radius);
+  background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-sm);
+}
+.edu-guide-title { font-size: 22px; line-height: 1.25; }
+.edu-guide-sub { margin-top: 6px; color: var(--muted); font-size: 15px; line-height: 1.45; }
+.edu-guide-langs {
+  display: flex; gap: 4px; margin-top: 14px; padding: 4px; width: 100%;
+  border-radius: 999px; background: #1B175A; border: 1px solid transparent;
+}
+.edu-guide-pill {
+  flex: 1 1 0; min-width: 0; min-height: 48px; padding: 8px 6px; border: 0; border-radius: 999px;
+  background: transparent; color: #FFFCFC; font-size: clamp(12.5px, 3.6vw, 14.5px); font-weight: 700;
+  line-height: 1.2; text-align: center; white-space: nowrap;
+}
+.edu-guide-pill[aria-pressed="true"] { background: #FFFCFC; color: #1B175A; }
+.edu-guide-frame {
+  margin: 14px auto 0; max-width: 340px; width: 100%; aspect-ratio: 9 / 16;
+  border-radius: 18px; overflow: hidden; background: #0E0C29; border: 1px solid var(--line);
+}
+.edu-guide-frame video {
+  display: block; width: 100%; height: 100%; object-fit: contain; background: #0E0C29;
+}
+
 /* ---- Lesson screens ---- */
 
 .edu-body { margin-top: 12px; font-size: 17px; line-height: 1.55; }
@@ -267,6 +292,9 @@
 
 @media (max-width: 359px) {
   .edu-item { padding: 12px 13px 14px; }
+  .edu-guide { padding: 12px 13px 14px; }
+  .edu-guide-title { font-size: 20px; }
+  .edu-guide-pill { padding: 8px 4px; }
   .edu-item-title { font-size: 18px; }
   .edu-slide .edu-prompt { font-size: 19px; }
   .edu-slide .edu-head { font-size: 22px; }
@@ -289,6 +317,7 @@
 
 @media (prefers-color-scheme: dark) {
   .edu-scene { background: url(img/lattice-glow.svg), linear-gradient(150deg, var(--glow-blue), var(--glow-peach)); }
+  .edu-guide-langs { background: #120E38; border-color: rgba(255, 252, 252, 0.28); }
 }
 
 /* Nothing moves for someone who asks for less motion: no slide, no pop, and no confetti (web/edu.js). */

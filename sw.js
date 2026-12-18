@@ -17,6 +17,9 @@
  *   * Training packs (trainings/*.json): network first, the cached copy offline, so a corrected pack is
  *     picked up at once (cache first kept the old bytes, and PACK_CHANGED, until the next release).
  *   * Videos and captions: network only, never stored, a Range request untouched (0.3.5).
+ *     0.5.4-7: video/ (the Trainings walkthrough) and any .mp4 are not in SHELL. The worker
+ *     answers them with fetch(event.request) and does not cache the body, so a Range request
+ *     still comes back as 206 and install does not download the videos.
  *   * vendor/firebase/ files (0.3.7): kept once seen with their ?v=, never in SHELL.
  *   * The Status bundle (0.3.9), web/status_i18n.js, web/status.js and web/status.css: kept once seen
  *     with their ?v=, never in SHELL. One person in the company can open that screen, so 76 phones
@@ -43,7 +46,7 @@
  *     phone at every release. They are kept in the runtime cache after a panel has opened once.
  *   * A push (0.3.7) shows exactly one notice, from data.title and data.body only. A tap opens its chat.
  */
-var CACHE_VERSION = "0.5.4-6";
+var CACHE_VERSION = "0.5.4-7";
 var SHELL_CACHE = "ccc-shell-" + CACHE_VERSION;
 var RUNTIME_CACHE = "ccc-runtime-" + CACHE_VERSION;
 var ASSET_VERSION = "0.5.4";
@@ -144,8 +147,14 @@ self.addEventListener("fetch", function (event) {
   var url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
   if (/\/api(\/|$)/.test(url.pathname)) return;
+  // Walkthrough files live in video/ and stream as .mp4. Never cache them: a stored 200
+  // would answer a Range request with the whole file and the player could not seek.
+  if (/\/video\//.test(url.pathname) || /\.mp4$/i.test(url.pathname)) {
+    event.respondWith(fetch(event.request));
+    return;
+  }
   if (request.headers.has("range") || /^(video|audio|track)$/.test(request.destination) ||
-    /\.(mp4|m4v|webm|mov|vtt)$/i.test(url.pathname)) return;
+    /\.(m4v|webm|mov|vtt)$/i.test(url.pathname)) return;
 
   if (/\.pdf$/i.test(url.pathname) || /\/trainings\/.+\.json$/i.test(url.pathname)) {
     event.respondWith(networkFirst(request, RUNTIME_CACHE, null));

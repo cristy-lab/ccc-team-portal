@@ -87,7 +87,13 @@
       edu_video_len: "Video · {time}",
       edu_video_off: "Video needs internet",
       edu_video_text_show: "Read the video text",
-      edu_video_text_hide: "Hide the video text"
+      edu_video_text_hide: "Hide the video text",
+
+      edu_guide_title: "App Walkthrough Video",
+      edu_guide_sub: "Step-by-step guide to every tab in the Cristal Clear Cleaning Team App.",
+      edu_guide_langs: "Video language",
+      edu_guide_en: "English · 3:46",
+      edu_guide_es: "Español · 4:00"
     },
     es: {
       edu_intro: "Aquí están sus capacitaciones. Puede tomarlas en inglés o en español.",
@@ -164,7 +170,13 @@
       edu_video_len: "Video · {time}",
       edu_video_off: "El video necesita internet",
       edu_video_text_show: "Leer el texto del video",
-      edu_video_text_hide: "Ocultar el texto del video"
+      edu_video_text_hide: "Ocultar el texto del video",
+
+      edu_guide_title: "Video guía de la app",
+      edu_guide_sub: "Guía paso a paso de cada sección en la aplicación del equipo de Cristal Clear Cleaning.",
+      edu_guide_langs: "Idioma del video",
+      edu_guide_en: "English · 3:46",
+      edu_guide_es: "Español · 4:00"
     }
   };
 
