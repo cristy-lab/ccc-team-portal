@@ -251,7 +251,8 @@
       form: null,          // { line, values, err, field, busy } while a correction is being entered
       reject: null,        // { id, final, text, err } while a "not approved" reason is being written
       note: null,          // { key, kind } after an action
-      acting: ""           // the correction id an approve or reject is on its way for
+      acting: "",          // the correction id an approve or reject is on its way for
+      openPeople: {}       // person_id -> true while that cleaner's full statement is open in Team review
     };
   }
 
@@ -678,11 +679,63 @@
     return h("p", { class: "ps-sum-label", text: t("ps_period", { start: dayWords(rv.period.start), end: dayWords(rv.period.end, true) }) });
   }
 
+  // Team review by cleaner (Cristy, December 17, 2026): supervisors write the checks, so each
+  // cleaner they review gets a card with the total to pay and a full statement that matches what
+  // that cleaner sees on My pay. The backend groups only the lines this reviewer may already see.
+  function reviewPeople(rv) {
+    if (rv.people && rv.people.length) return rv.people;
+    var by = {}, list = [];
+    rv.lines.forEach(function (l) {
+      var g = by[l.person_id];
+      if (!g) { g = by[l.person_id] = { person_id: l.person_id, person_name: l.person_name, line_count: 0, total_cents: 0, held_count: 0, red_count: 0 }; list.push(g); }
+      g.line_count++;
+      if (l.on_hold) g.held_count++;
+      else if (l.amount_cents !== null && l.amount_cents !== undefined) g.total_cents += l.amount_cents;
+      if (l.red) g.red_count++;
+    });
+    return list;
+  }
+
+  function personCard(rv, g) {
+    var h = P.h, t = P.t, s = V.s;
+    var open = !!s.openPeople[g.person_id];
+    var chips = [h("span", { class: "ps-count", text: t(g.line_count === 1 ? "ps_team_lines_one" : "ps_team_lines_many", { n: g.line_count }) })];
+    if (g.held_count) chips.push(h("span", { class: "ps-count", text: t("ps_rev_held", { n: g.held_count }) }));
+    if (g.red_count) chips.push(h("span", { class: "ps-count ps-count-red", text: t("ps_rev_red", { n: g.red_count }) }));
+    var card = h("section", { class: "ps-personcard" + (g.red_count ? " ps-personcard-red" : "") }, [
+      h("h3", { class: "ps-personname", text: g.person_name }),
+      h("p", { class: "ps-persontotal", text: money(g.total_cents) }),
+      h("p", { class: "ps-sum-sub", text: t("ps_team_total") }),
+      h("div", { class: "ps-counts" }, chips),
+      g.held_count ? h("p", { class: "ps-sum-held", text: t(g.held_count === 1 ? "ps_held_one" : "ps_held_many", { n: g.held_count }) }) : null,
+      h("button", {
+        type: "button", class: "btn btn-secondary ps-personbtn", "aria-expanded": open ? "true" : "false",
+        on: { click: function () { if (open) delete s.openPeople[g.person_id]; else s.openPeople[g.person_id] = true; P.render(); } }
+      }, t(open ? "ps_team_hide" : "ps_team_see"))
+    ]);
+    if (open) {
+      var mine = rv.lines.filter(function (l) { return l.person_id === g.person_id; }).sort(function (a, b) {
+        var da = a.date || "9", db = b.date || "9";
+        return da < db ? -1 : da > db ? 1 : a.line_id < b.line_id ? -1 : 1;
+      });
+      mine.sort(function (a, b) { return (b.red ? 1 : 0) - (a.red ? 1 : 0); });
+      card.appendChild(h("div", { class: "ps-lines ps-personlines" }, mine.map(function (l) { return lineCard(l, { review: true }); })));
+    }
+    return card;
+  }
+
   function reviewView() {
     var h = P.h, t = P.t, rv = V.s.review;
     var out = [reviewHead(rv), counts(rv.counts), h("p", { class: "pay-note", text: t(rv.role === "office" ? "ps_rev_office" : "ps_rev_lead") })];
-    if (!rv.lines.length) out.push(h("p", { class: "pay-body ps-empty", text: t("ps_rev_empty") }));
-    else out.push(h("div", { class: "ps-lines" }, rv.lines.map(function (l) { return lineCard(l, { review: true, person: true }); })));
+    if (!rv.lines.length) { out.push(h("p", { class: "pay-body ps-empty", text: t("ps_rev_empty") })); return out; }
+    var people = reviewPeople(rv).slice().sort(function (a, b) {
+      if ((a.red_count > 0) !== (b.red_count > 0)) return a.red_count > 0 ? -1 : 1;
+      var ka = String(a.person_name).toLowerCase(), kb = String(b.person_name).toLowerCase();
+      return ka < kb ? -1 : ka > kb ? 1 : 0;
+    });
+    out.push(h("h2", { class: "ps-h2", text: t("ps_team_title") }));
+    out.push(h("p", { class: "pay-note", text: t("ps_team_lead") }));
+    people.forEach(function (g) { out.push(personCard(rv, g)); });
     return out;
   }
 

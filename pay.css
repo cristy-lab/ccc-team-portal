@@ -103,3 +103,12 @@
   .ps-sum-total { font-size: 30px; }
   .ps-tab { font-size: 14px; }
 }
+
+/* Team review by cleaner (Cristy, December 17, 2026): each cleaner's statement card. */
+.ps-personcard { margin: 12px 0; padding: 14px 16px; border-radius: 18px; border: 2px solid var(--line-strong); background: var(--surface); }
+.ps-personcard p { margin: 0; }
+.ps-personcard-red { border-color: var(--danger-text); }
+.ps-personname { margin: 0 0 6px; font-size: 18px; font-weight: 800; }
+.ps-persontotal { font-size: 28px; font-weight: 800; line-height: 1.2; }
+.ps-personbtn { margin-top: 10px; width: 100%; }
+.ps-personlines { margin-top: 12px; }
