@@ -36,11 +36,14 @@
  *   * The Division bundle (docs/API.md 21): the Status rule, kept once seen, never in SHELL.
  *   * The Globe bundle (0.4.1), web/globe.js, web/globe.css and web/img/globe/world.json: the same
  *     rule again, and never in SHELL. Home asks for them after it has already drawn.
+ *   * The Supplies bundle (0.5.4-6), web/supplies_i18n.js, web/supplies.js and web/supplies.css:
+ *     the Status rule, kept once seen, never in SHELL. The product photos in web/img/supplies/
+ *     are pictures, so they are kept in the runtime cache after the page has shown them once.
  *   * web/img/states/ (0.4.0) is never in SHELL: 30 pictures, about 7.2 MB, must not be pushed to every
  *     phone at every release. They are kept in the runtime cache after a panel has opened once.
  *   * A push (0.3.7) shows exactly one notice, from data.title and data.body only. A tap opens its chat.
  */
-var CACHE_VERSION = "0.5.4-5";
+var CACHE_VERSION = "0.5.4-6";
 var SHELL_CACHE = "ccc-shell-" + CACHE_VERSION;
 var RUNTIME_CACHE = "ccc-runtime-" + CACHE_VERSION;
 var ASSET_VERSION = "0.5.4";
@@ -170,7 +173,7 @@ self.addEventListener("fetch", function (event) {
       return fetch(request).then(function (res) {
         if (res && res.ok && res.type === "basic" && (/\.(png|jpg|jpeg|svg|webp|ico)$/i.test(url.pathname) ||
           /\/globe\/world\.json$/.test(url.pathname) ||
-          ((/\/vendor\/firebase\//.test(url.pathname) || /\/(status|states|globe|preview|reads|division)(_i18n)?\.(js|css)$/.test(url.pathname)) &&
+          ((/\/vendor\/firebase\//.test(url.pathname) || /\/(status|states|globe|preview|reads|division|supplies)(_i18n)?\.(js|css)$/.test(url.pathname)) &&
             /[?&]v=/.test(url.search)))) {
           var copy = res.clone();
           caches.open(RUNTIME_CACHE).then(function (cache) { cache.put(request, copy); });
