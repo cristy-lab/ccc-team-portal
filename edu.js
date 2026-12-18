@@ -61,6 +61,18 @@
   var wired = false;
   var endFx = null; // stops the confetti of a finish slide
 
+  /* The app walkthrough on the Trainings list (0.5.4-7). Files of this site, under video/.
+     guideFor is the app language the pick belongs to, so a change of English or Español
+     on the header starts the matching video again. The element is kept so a redraw of the
+     list does not throw away a video that is already playing. */
+  var GUIDES = {
+    en: { src: "video/team-app-guide-en.mp4", poster: "video/team-app-guide-en-poster.webp" },
+    es: { src: "video/team-app-guide-es.mp4", poster: "video/team-app-guide-es-poster.webp" }
+  };
+  var guideFor = "";
+  var guidePick = "";
+  var guideVideo = null;
+
   /* One person taking one training. Memory only: never stored, and dropped on sign out. */
   var view = null;
 
@@ -676,16 +688,110 @@
     return el("p", { class: "msg-quiet", role: "status" }, [el("span", { class: "spinner", "aria-hidden": "true" }), t("edu_opening")]);
   }
 
+  function appLang() {
+    return lang() === "es" ? "es" : "en";
+  }
+
+  /* The video language. A header change of English or Español wins over a pill tapped before it. */
+  function activeGuideLang() {
+    var app = appLang();
+    if (guideFor !== app) {
+      guideFor = app;
+      guidePick = app;
+    }
+    return guidePick === "es" ? "es" : "en";
+  }
+
+  /* Pause, point the same element at the other file, and load it. A matching file is left alone. */
+  function applyGuide(video, which) {
+    var g = GUIDES[which];
+    if (!video || !g || video.getAttribute("data-src") === g.src) return;
+    video.pause();
+    video.setAttribute("poster", g.poster);
+    video.setAttribute("src", g.src);
+    video.setAttribute("data-src", g.src);
+    video.load();
+  }
+
+  function markGuidePills(which) {
+    var pills = doc.querySelectorAll(".edu-guide-pill");
+    for (var i = 0; i < pills.length; i++) {
+      pills[i].setAttribute("aria-pressed", pills[i].getAttribute("data-guide-lang") === which ? "true" : "false");
+    }
+  }
+
+  /* The two pills switch the video on the card. They do not change the language of the app. */
+  function chooseGuide(which) {
+    if (!GUIDES[which]) return;
+    guideFor = appLang();
+    guidePick = which;
+    applyGuide(guideVideo, which);
+    markGuidePills(which);
+  }
+
+  function ensureGuideVideo(which) {
+    var g = GUIDES[which];
+    if (!guideVideo) {
+      guideVideo = el("video", {
+        controls: true, playsinline: true, preload: "metadata",
+        poster: g.poster, src: g.src, "data-src": g.src, "aria-label": t("edu_guide_title")
+      });
+      guideVideo.playsInline = true;
+      return;
+    }
+    guideVideo.setAttribute("aria-label", t("edu_guide_title"));
+    applyGuide(guideVideo, which);
+  }
+
+  function pauseGuide() {
+    if (guideVideo && !guideVideo.paused) guideVideo.pause();
+  }
+
+  function resetGuide() {
+    if (guideVideo) {
+      try { guideVideo.pause(); } catch (e) { /* already gone */ }
+      guideVideo.removeAttribute("src");
+      try { guideVideo.load(); } catch (e2) { /* ignore */ }
+    }
+    guideVideo = null;
+    guidePick = "";
+    guideFor = "";
+  }
+
+  /* The walkthrough card at the top of Trainings. The words follow the app language. */
+  function guideCard() {
+    var which = activeGuideLang();
+    ensureGuideVideo(which);
+    var langs = el("div", { class: "edu-guide-langs", role: "group", "aria-label": t("edu_guide_langs") });
+    ["en", "es"].forEach(function (code) {
+      langs.appendChild(el("button", {
+        type: "button", class: "edu-guide-pill", lang: code, "data-guide-lang": code,
+        "aria-pressed": code === which ? "true" : "false",
+        text: t(code === "en" ? "edu_guide_en" : "edu_guide_es"),
+        on: { click: function () { chooseGuide(code); } }
+      }));
+    });
+    var frame = el("div", { class: "edu-guide-frame" });
+    frame.appendChild(guideVideo);
+    return el("section", { class: "edu-guide", "aria-labelledby": "edu-guide-title" }, [
+      el("h2", { class: "edu-guide-title", id: "edu-guide-title", text: t("edu_guide_title") }),
+      el("p", { class: "edu-guide-sub", text: t("edu_guide_sub") }),
+      langs,
+      frame
+    ]);
+  }
+
   /* The list of trainings for this person. */
   function listScreen() {
+    var guide = guideCard();
     var edu = P.state.edu;
     var items = listItems();
     // What home saved on the phone is the banner alone, so a list is only really here when it
     // carries items. Without this the empty state would claim there is nothing to do while the
     // list was still on its way.
     var ready = !!(edu && Array.isArray(edu.items));
-    var parts = [head("h2", "edu_list_head"), el("p", { class: "edu-intro", text: t("edu_intro") })];
-    if (!ready && view.busy) return [P.loading(false)];
+    var parts = [guide, head("h2", "edu_list_head"), el("p", { class: "edu-intro", text: t("edu_intro") })];
+    if (!ready && view.busy) return [guide, P.loading(false)];
     // Opening a training is a pack file and a call to the backend, which on a phone is seconds of
     // nothing. The row that is opening says so.
     if (view.busy && view.item) parts.push(spinner());
@@ -1276,6 +1382,7 @@
 
   function screen() {
     if (!view) view = blank();
+    if (view.step !== "list") pauseGuide();
     // A step whose training went away (a language reload, a sign out and back in) starts over.
     if (view.step !== "list" && (!view.item || !view.part)) view = blank();
     view.nav = null;
@@ -1344,6 +1451,7 @@
     reset: function () {
       stopFx();
       view = null;
+      resetGuide();
     },
     /* 0.4.2: her catalogue opens a row through this same path (13.14). */
     open: open,
