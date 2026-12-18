@@ -29,7 +29,8 @@
  *   * The Wall bundle (0.5.0), web/wall_i18n.js, web/wall.js and web/wall.css: the same rule
  *     again. Everybody can open the team wall, but nobody has to, so it is fetched the first
  *     time the tile is tapped and kept after that rather than pushed to 86 phones at every
- *     release.
+ *     release. 0.5.4-10 changes that bundle (Translate, and the GIF search). It is requested
+ *     as ?v= of the app version, so this release asks for a new address.
  *   * The Pay bundle (0.5.4, payroll phase 1), web/pay_i18n.js, web/pay.js and web/pay.css: the
  *     same rule. Only people the backend lets see Payment Statements ever fetch it. It holds words
  *     and code, never pay data, and pay answers are never cached: they are POSTs to the backend.
@@ -48,10 +49,10 @@
  *     phone at every release. They are kept in the runtime cache after a panel has opened once.
  *   * A push (0.3.7) shows exactly one notice, from data.title and data.body only. A tap opens its chat.
  */
-var CACHE_VERSION = "0.5.4-8";
+var CACHE_VERSION = "0.5.4-10";
 var SHELL_CACHE = "ccc-shell-" + CACHE_VERSION;
 var RUNTIME_CACHE = "ccc-runtime-" + CACHE_VERSION;
-var ASSET_VERSION = "0.5.4";
+var ASSET_VERSION = "0.5.4-10";
 var OPEN_RE = /^([do]:[A-Za-z0-9_.]{1,64}|g:[a-z0-9]+(-[a-z0-9]+)*)$/;
 
 var SHELL = [

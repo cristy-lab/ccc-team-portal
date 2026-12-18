@@ -74,7 +74,13 @@
       group: "",           // "" is every post this person may see
       reportsOpen: 0,      // the office only: reported things waiting (18.13)
       admin: null,         // the office's groups screen, or null
-      review: null         // the office's reports screen, or null
+      review: null,        // the office's reports screen, or null
+      // Which posts and comments are showing the translation. Memory only, dropped with V.
+      trOn: {},
+      trBusy: {},
+      trErr: {},
+      trSame: {},
+      gifs: null           // the GIF sheet, or null
     };
   }
   function emptyDraft() { return { text: "", photo: null, media: null, id: "", audience: "" }; }
@@ -83,6 +89,210 @@
   function h(tag, a, kids) { return P.h(tag, a, kids); }
   function style(el, prop, value) { el.style[prop] = value; return el; }
   function lang() { return P.state.lang === "es" ? "es" : "en"; }
+
+  /* ---- translation (English and Spanish only) ----
+     A post the backend already translated carries tr_text in the reader's language. That text is
+     used first, so a tap does not ask again. A comment, or a post with no translation yet, is
+     translated when somebody asks, kept in memory for this visit, and dropped on sign out with
+     everything else. Nothing is written to phone storage: these phones are shared.
+     Photo captions are the post's own words, so they translate with the post. Words printed inside
+     a photograph are not read. The backend cannot see into a picture, and this phone has no vision
+     service. */
+  var TR_CACHE = {};
+  var ES_WORDS = { el: 1, la: 1, los: 1, las: 1, una: 1, unos: 1, unas: 1, que: 1, del: 1, por: 1, para: 1, con: 1, sus: 1, esta: 1, esto: 1, hay: 1, muy: 1, bien: 1, gracias: 1, feliz: 1, cumpleanos: 1, equipo: 1, hoy: 1, dia: 1, hola: 1, somos: 1, estamos: 1, ustedes: 1, usted: 1, buen: 1, buena: 1, buenos: 1, buenas: 1, amigo: 1, amiga: 1, amigos: 1, casa: 1, foto: 1, fotos: 1, trabajo: 1, mas: 1, como: 1, pero: 1 };
+  var EN_WORDS = { the: 1, and: 1, you: 1, your: 1, we: 1, our: 1, is: 1, are: 1, was: 1, were: 1, this: 1, that: 1, with: 1, for: 1, from: 1, have: 1, has: 1, happy: 1, birthday: 1, team: 1, today: 1, good: 1, great: 1, thanks: 1, thank: 1, hello: 1, love: 1, what: 1, when: 1, where: 1, just: 1, very: 1, really: 1, amazing: 1, beautiful: 1, day: 1, work: 1, they: 1, their: 1, not: 1, but: 1, can: 1, will: 1, her: 1, his: 1, she: 1, he: 1 };
+
+  function normSpace(s) { return String(s || "").replace(/\s+/g, " ").trim(); }
+  function foldWord(w) { return w.replace(/á/g, "a").replace(/é/g, "e").replace(/í/g, "i").replace(/ó/g, "o").replace(/ú/g, "u").replace(/ü/g, "u").replace(/ñ/g, "n"); }
+
+  /* "es" or "en" when the words lean one way, "" when there are words but no signal, "none" when
+     there is nothing to translate (a reaction, a name of two letters, only emoji). */
+  function guessLang(text) {
+    var s = String(text || "").toLowerCase();
+    s = s.replace(/https?:\/\/\S+/g, " ").replace(/#[0-9a-zà-ɏ_]{1,30}/gi, " ");
+    var marks = (s.match(/[áéíóúüñ¿¡]/g) || []).length;
+    var words = s.replace(/[^a-zà-ɏ¿¡]+/gi, " ").trim().split(/\s+/);
+    var es = marks * 3, en = 0, long = 0, i, w, folded;
+    for (i = 0; i < words.length; i++) {
+      w = words[i];
+      if (!w) continue;
+      if (w.length >= 3) long++;
+      folded = foldWord(w);
+      if (ES_WORDS[w] || ES_WORDS[folded]) es += 2;
+      if (EN_WORDS[w]) en += 2;
+    }
+    if (es >= en + 2 && es > 0) return "es";
+    if (en >= es + 2 && en > 0) return "en";
+    return long ? "" : "none";
+  }
+
+  function serverTr(obj) {
+    if (!obj || typeof obj !== "object") return { text: "", lang: "" };
+    if (typeof obj.tr_text === "string" && obj.tr_text && (obj.tr_lang === "en" || obj.tr_lang === "es")) {
+      return { text: obj.tr_text, lang: obj.tr_lang };
+    }
+    var tr = obj.tr;
+    if (tr && typeof tr.text === "string" && tr.text && (tr.lang === "en" || tr.lang === "es")) {
+      return { text: tr.text, lang: tr.lang };
+    }
+    return { text: "", lang: "" };
+  }
+
+  /* Whether to offer Translate, and into which language. A post already in the reader's language
+     hides the button. One the backend already turned into that language uses the saved words. */
+  function translationPlan(text, userLang, trText, trLang) {
+    var clean = normSpace(text);
+    var target = userLang === "es" ? "es" : "en";
+    var source = clean ? guessLang(clean) : "none";
+    var server = trText && trLang === target && normSpace(trText) !== clean ? String(trText) : "";
+    if (!clean) return { show: false, target: target, serverText: "", source: source };
+    if (server) return { show: true, target: target, serverText: server, source: source };
+    if (source === "none" || source === target) return { show: false, target: target, serverText: "", source: source };
+    return { show: true, target: target, serverText: "", source: source };
+  }
+
+  function trKey(target, text) { return target + "\n" + text; }
+  function trClear() { TR_CACHE = {}; }
+
+  function parseGtx(data) {
+    var rows = data && data[0];
+    if (!Array.isArray(rows)) return "";
+    var out = "", i;
+    for (i = 0; i < rows.length; i++) {
+      if (rows[i] && typeof rows[i][0] === "string") out += rows[i][0];
+    }
+    return out;
+  }
+
+  /* fetcher(text, target) resolves a string or a Google translate JSON array. A second call for
+     the same words and language does not call fetcher again. */
+  function translateCached(text, target, fetcher) {
+    var clean = String(text || "");
+    var k = trKey(target === "es" ? "es" : "en", clean);
+    if (Object.prototype.hasOwnProperty.call(TR_CACHE, k)) {
+      return Promise.resolve({ text: TR_CACHE[k], fromCache: true, same: normSpace(TR_CACHE[k]) === normSpace(clean) });
+    }
+    return Promise.resolve().then(function () { return fetcher(clean, target === "es" ? "es" : "en"); }).then(function (raw) {
+      var out = typeof raw === "string" ? raw : parseGtx(raw);
+      if (!normSpace(out)) return Promise.reject(new Error("wall_translate_err"));
+      var same = normSpace(out) === normSpace(clean);
+      TR_CACHE[k] = same ? clean : String(out);
+      return { text: TR_CACHE[k], fromCache: false, same: same };
+    });
+  }
+
+  function fetchGtx(text, target) {
+    var tl = target === "es" ? "es" : "en";
+    var url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=" + tl + "&dt=t&q=" + encodeURIComponent(String(text || "").slice(0, 1000));
+    return root.fetch(url, { method: "GET", credentials: "omit", cache: "no-store" }).then(function (res) {
+      if (!res || !res.ok) throw new Error("wall_translate_err");
+      return res.json();
+    });
+  }
+
+  /* ---- GIFs: a search like the phone keyboard, not the photo library ----
+     The old control was a file input that only accepts image/gif. On a phone that library is
+     usually empty, because a GIF from the keyboard is not a photo. The grid below asks GifSnap,
+     which needs no key, and the chosen file is still checked here before it is posted.
+     Ids are rebuilt into one host. A title or an address in the answer cannot point the phone
+     anywhere else. */
+  var GIF_CACHE = {};
+  var GIF_BLOCK = /\b(porn|porno|nsfw|nude|naked|hentai|xxx|sexo|desnudo|desnuda)\b/i;
+  var GIF_ID = /^[A-Za-z0-9_-]{1,80}$/;
+  var GIF_URL = /^https:\/\/media\.gifsnap\.com\/gifs\/[A-Za-z0-9_-]{1,80}\.gif$/;
+  var gifTimer = 0;
+
+  function gifFileUrl(id) {
+    return GIF_ID.test(id) ? "https://media.gifsnap.com/gifs/" + id + ".gif" : "";
+  }
+  function gifPreviewUrl(id) {
+    return GIF_ID.test(id) ? "https://media.gifsnap.com/thumbnails/" + id + ".webp" : "";
+  }
+  function gifUrlOk(url) { return GIF_URL.test(String(url || "")); }
+
+  function gifEndpoint(query, page) {
+    var p = page > 0 ? Math.floor(page) : 1;
+    var q = normSpace(query).slice(0, 60);
+    if (!q) return "https://gifsnap.com/api/v1/gifs/trending?page=" + p + "&limit=18";
+    return "https://gifsnap.com/api/v1/gifs/search?q=" + encodeURIComponent(q) + "&page=" + p + "&limit=18";
+  }
+
+  function parseGifList(payload) {
+    var data = payload && Array.isArray(payload.data) ? payload.data : [];
+    var out = [], seen = {}, i, g, id, title, file, w, hgt;
+    for (i = 0; i < data.length; i++) {
+      g = data[i];
+      if (!g || g.nsfw === true || g.is_nsfw === true) continue;
+      id = String(g.id || "");
+      title = normSpace(g.title || "");
+      if (GIF_BLOCK.test(title) || seen[id]) continue;
+      file = gifFileUrl(id);
+      if (!file) continue;
+      w = Math.max(0, Math.round(+g.width || 0));
+      hgt = Math.max(0, Math.round(+g.height || 0));
+      if (w > LIM.gifPx || hgt > LIM.gifPx) continue;
+      seen[id] = 1;
+      out.push({ id: id, title: title, file: file, preview: gifPreviewUrl(id), w: w, h: hgt });
+    }
+    return out;
+  }
+
+  function readGifPage(payload) {
+    return { items: parseGifList(payload), more: !!(payload && payload.pagination && payload.pagination.has_next) };
+  }
+
+  function gifClear() { GIF_CACHE = {}; root.clearTimeout(gifTimer); gifTimer = 0; }
+
+  /* fetcher(url) resolves the JSON body. A repeat of the same search and page does not call it. */
+  function gifPageCached(query, page, fetcher) {
+    var q = normSpace(query).slice(0, 60);
+    var p = page > 0 ? Math.floor(page) : 1;
+    var key = (q || "*") + "|" + p;
+    if (GIF_CACHE[key]) return Promise.resolve({ page: GIF_CACHE[key], fromCache: true });
+    return Promise.resolve().then(function () { return fetcher(gifEndpoint(q, p)); }).then(function (payload) {
+      var pageData = readGifPage(payload);
+      GIF_CACHE[key] = pageData;
+      return { page: pageData, fromCache: false };
+    });
+  }
+
+  /* The header check the backend repeats. b64 is the raw base64 of the file, not a data: URL. */
+  function gifCheck(b64) {
+    try {
+      var head = root.atob(String(b64 || "").replace(/\s/g, "").slice(0, 16));
+      var sig = head.slice(0, 6);
+      var w = head.charCodeAt(6) | (head.charCodeAt(7) << 8);
+      var hgt = head.charCodeAt(8) | (head.charCodeAt(9) << 8);
+      if ((sig !== "GIF87a" && sig !== "GIF89a") || !w || !hgt) return { ok: false, key: "wall_err_gif" };
+      if (Math.max(w, hgt) > LIM.gifPx) return { ok: false, key: "wall_err_gif_big" };
+      return { ok: true, w: w, h: hgt };
+    } catch (e) {
+      return { ok: false, key: "wall_err_gif" };
+    }
+  }
+
+  function splitGifComment(text) {
+    var raw = String(text || "");
+    var re = /https:\/\/media\.gifsnap\.com\/gifs\/[A-Za-z0-9_-]{1,80}\.gif/;
+    var found = re.exec(raw);
+    if (!found) return { text: normSpace(raw), url: "" };
+    var url = found[0];
+    var rest = (raw.slice(0, found.index) + " " + raw.slice(found.index + url.length));
+    return { text: normSpace(rest), url: url };
+  }
+
+  function composeComment(text, url) {
+    var words = normSpace(text);
+    if (url) {
+      if (!gifUrlOk(url)) return { error: "wall_err_gif" };
+      var body = words ? words + "\n" + url : url;
+      if (body.length > LIM.comment) return { error: "wall_err_comment_long" };
+      return { text: body };
+    }
+    if (!words) return { error: "empty" };
+    if (words.length > LIM.comment) return { error: "wall_err_comment_long" };
+    return { text: words };
+  }
 
   /* ---- who has read the rules, on this phone, by person id ---- */
   function hasReadRules() {
@@ -370,8 +580,8 @@
   }
 
   /* A post's words, with its hashtags made tappable. */
-  function words(text) {
-    var out = h("p", { class: "wl-text" });
+  function words(text, langCode) {
+    var out = h("p", { class: "wl-text", lang: langCode === "en" || langCode === "es" ? langCode : null });
     var re = /#([0-9A-Za-zÀ-ɏ_]{1,30})/g;
     var at = 0, m;
     while ((m = re.exec(text)) !== null) {
@@ -396,19 +606,6 @@
     V.person = null;
     load(false);
     P.render();
-  }
-
-  /* The translation without the hashtags the post already shows above it, tappable and in colour.
-     Only tags that are on the post are taken out, matched case insensitively, so a word the
-     translator invented is never dropped and a tag inside a sentence leaves no double space. */
-  function withoutTags(text, tags) {
-    if (!tags || !tags.length) return text;
-    var have = {};
-    tags.forEach(function (x) { have[String(x).toLowerCase()] = true; });
-    var out = String(text).replace(/#([0-9A-Za-zÀ-ɏ_]{1,30})/g, function (whole, tag) {
-      return have[tag.toLowerCase()] ? "" : whole;
-    });
-    return out.replace(/[ \t]{2,}/g, " ").replace(/\s+([.,;:!?])/g, "$1").trim();
   }
 
   function reactions(item) {
@@ -496,9 +693,100 @@
     return h("div", { class: "wl-head" }, kids);
   }
 
+  function cachedTr(text, plan) {
+    if (plan.serverText) return plan.serverText;
+    var k = trKey(plan.target, text);
+    return Object.prototype.hasOwnProperty.call(TR_CACHE, k) ? TR_CACHE[k] : "";
+  }
+
+  function shownLang(showing, plan) {
+    if (showing) return plan.target;
+    return plan.source === "en" || plan.source === "es" ? plan.source : "";
+  }
+
+  /* A plan whose answer was the same words is not offered again for that language. */
+  function livePlan(key, plan) {
+    if (V.trSame[key] === plan.target && !plan.serverText) {
+      return { show: false, target: plan.target, serverText: "", source: plan.source };
+    }
+    return plan;
+  }
+
+  function translateButton(key, text, plan) {
+    if (!plan.show || !text) return null;
+    var showing = V.trOn[key] === plan.target;
+    var busy = !!V.trBusy[key];
+    var label = busy ? t("wall_translating") : showing ? t("wall_see_original") : t("wall_translate");
+    return h("button", {
+      type: "button", class: "wl-trbtn", disabled: busy ? true : null,
+      "aria-busy": busy ? "true" : "false", text: label,
+      on: { click: function () { onTranslate(key, text, plan); } }
+    });
+  }
+
+  function onTranslate(key, text, plan) {
+    if (!V || V.trBusy[key]) return;
+    delete V.trErr[key];
+    if (V.trOn[key] === plan.target) {
+      delete V.trOn[key];
+      paintWall();
+      return;
+    }
+    var ready = cachedTr(text, plan);
+    if (ready) {
+      if (normSpace(ready) === normSpace(text)) V.trSame[key] = plan.target;
+      else V.trOn[key] = plan.target;
+      paintWall();
+      return;
+    }
+    V.trBusy[key] = true;
+    paintWall();
+    var mine = V;
+    translateCached(text, plan.target, fetchGtx).then(function (res) {
+      if (V !== mine) return;
+      delete V.trBusy[key];
+      if (res.same) V.trSame[key] = plan.target;
+      else V.trOn[key] = plan.target;
+      paintWall();
+    }, function () {
+      if (V !== mine) return;
+      delete V.trBusy[key];
+      V.trErr[key] = true;
+      paintWall();
+    });
+  }
+
+  /* A render replaces the comment box. Leave it alone while somebody is typing in it. */
+  function paintWall() {
+    var box = doc.querySelector(".wl-sheet .wl-cwrite");
+    var list = doc.querySelector(".wl-sheet .wl-clist-wrap");
+    if (list && box && doc.activeElement === box && !V.gifs) {
+      list.parentNode.replaceChild(commentList(), list);
+      askFaces();
+      return;
+    }
+    var refocus = doc.activeElement && doc.activeElement.classList && doc.activeElement.classList.contains("wl-gifsearch");
+    P.render();
+    if (refocus && V && V.gifs) focusLater(".wl-gifsearch");
+  }
+
+  function captionBlock(item) {
+    var text = normSpace(item.text);
+    if (!text) return null;
+    var tr = serverTr(item);
+    var key = "p" + item.seq;
+    var plan = livePlan(key, translationPlan(text, lang(), tr.text, tr.lang));
+    var showing = plan.show && V.trOn[key] === plan.target;
+    var translated = showing ? cachedTr(text, plan) : "";
+    var shown = showing && translated ? translated : item.text;
+    var kids = [words(shown, shownLang(!!(showing && translated), plan))];
+    var btn = translateButton(key, text, plan);
+    if (btn) kids.push(btn);
+    if (V.trErr[key]) kids.push(h("p", { class: "wl-trerr", role: "alert", text: t("wall_translate_err") }));
+    return h("div", { class: "wl-cap" }, kids);
+  }
+
   function card(item) {
-    var other = item.tr_text && item.tr_lang && item.tr_lang === lang()
-      ? withoutTags(item.tr_text, item.tags) : null;
     var body = [head(item)];
 
     /* THE PHOTOGRAPH, THE VIDEO OR THE GIF IS THE POST: edge to edge, its own shape. */
@@ -507,11 +795,9 @@
 
     body.push(reactions(item));
 
-    // The words, under the picture, the way a caption goes.
-    var caption = [];
-    if (item.text) caption.push(words(item.text));
-    if (other) caption.push(h("p", { class: "wl-tr", text: other }));
-    if (caption.length) body.push(h("div", { class: "wl-cap" }, caption));
+    // The words, under the picture, the way a caption goes. Translate sits on that caption.
+    var caption = captionBlock(item);
+    if (caption) body.push(caption);
 
     var talk = commentsPreview(item);
     if (talk) body.push(talk);
@@ -540,12 +826,7 @@
       kids.push(h("button", { type: "button", class: "wl-allc", text: t("wall_comments_all", { n: n }),
                               on: { click: function () { openSheet(item, false); } } }));
     }
-    list.forEach(function (c) {
-      kids.push(h("p", { class: "wl-c1" }, [
-        toPerson("button", "wl-cname", c.person_id, c.display_name, [doc.createTextNode(c.display_name)]),
-        doc.createTextNode(" " + c.text)
-      ]));
-    });
+    list.forEach(function (c) { kids.push(commentPreview(c)); });
     if (V.commentsOn) {
       kids.push(h("button", { type: "button", class: "wl-addc", text: t("wall_comment_add"),
                               on: { click: function () { openSheet(item, true); } } }));
@@ -798,14 +1079,15 @@
       if (e.key !== "Escape" && e.key !== "Esc") return;
       if (!V) return;
       e.preventDefault();
-      if (V.report) closeReport();
+      if (V.gifs) closeGifs();
+      else if (V.report) closeReport();
       else if (V.viewing) closePhoto();
       else if (V.sheet) closeSheet();
     };
     doc.addEventListener("keydown", onEscape);
   }
   function quietEscape() {
-    if (onEscape && V && !V.viewing && !V.sheet && !V.report) {
+    if (onEscape && V && !V.viewing && !V.sheet && !V.report && !V.gifs) {
       doc.removeEventListener("keydown", onEscape);
       onEscape = null;
     }
@@ -887,7 +1169,7 @@
   /* ---- comments: a sheet that slides up over the wall ---- */
   function openSheet(item, write) {
     V.sheet = { item: item, items: [], more: false, busy: true, ready: false, draft: "", id: "",
-                sending: false, note: null, write: !!write };
+                sending: false, note: null, write: !!write, gif: null };
     listenEscape();
     P.render();
     loadComments(false);
@@ -955,7 +1237,46 @@
     return h("div", { class: "wl-clist-wrap" }, kids);
   }
 
+  function commentKey(c, text) {
+    if (c && (typeof c.cseq === "number" || (typeof c.cseq === "string" && c.cseq))) return "c" + c.cseq;
+    return "c:" + String(text || "").slice(0, 80);
+  }
+
+  function commentView(c) {
+    var split = splitGifComment(c.text);
+    var tr = serverTr(c);
+    var key = commentKey(c, split.text);
+    var plan = livePlan(key, translationPlan(split.text, lang(), tr.text, tr.lang));
+    var showing = !!(plan.show && V.trOn[key] === plan.target);
+    var translated = showing ? cachedTr(split.text, plan) : "";
+    var shown = showing && translated ? translated : split.text;
+    return { split: split, plan: plan, key: key, shown: shown, lang: shownLang(showing && !!translated, plan) };
+  }
+
+  function gifImg(url, name, small) {
+    var img = h("img", {
+      class: "wl-cgif" + (small ? " wl-cgif-sm" : ""),
+      src: url, alt: t("wall_gif_alt", { name: name || "" }), decoding: "async"
+    });
+    return img;
+  }
+
+  function commentPreview(c) {
+    var view = commentView(c);
+    var line = h("p", { class: "wl-c1", lang: view.lang || null }, [
+      toPerson("button", "wl-cname", c.person_id, c.display_name, [doc.createTextNode(c.display_name)]),
+      doc.createTextNode(view.shown ? " " + view.shown : "")
+    ]);
+    var kids = [line];
+    var btn = translateButton(view.key, view.split.text, view.plan);
+    if (btn) kids.push(btn);
+    if (V.trErr[view.key]) kids.push(h("p", { class: "wl-trerr", role: "alert", text: t("wall_translate_err") }));
+    if (view.split.url) kids.push(gifImg(view.split.url, c.display_name, true));
+    return h("div", { class: "wl-c1wrap" }, kids);
+  }
+
   function commentRow(c) {
+    var view = commentView(c);
     var acts = [];
     if (c.is_mine || V.canHide) {
       acts.push(h("button", { type: "button", class: "wl-linkbtn wl-danger",
@@ -967,12 +1288,20 @@
         text: t("wall_report"),
         on: { click: function (e) { openReport({ target: "comment", cseq: c.cseq }, e.currentTarget); } } }));
     }
+    var body = [
+      h("p", { class: "wl-cline", lang: view.lang || null }, [
+        h("span", { class: "wl-name", text: c.display_name }),
+        doc.createTextNode(view.shown ? " " + view.shown : "")
+      ])
+    ];
+    var btn = translateButton(view.key, view.split.text, view.plan);
+    if (btn) body.push(btn);
+    if (V.trErr[view.key]) body.push(h("p", { class: "wl-trerr", role: "alert", text: t("wall_translate_err") }));
+    if (view.split.url) body.push(gifImg(view.split.url, c.display_name, false));
+    body.push(h("p", { class: "wl-cmeta" }, [when(c.at, "wl-ctime")].concat(acts)));
     return h("li", { class: "wl-crow" }, [
       toPerson("button", "wl-cface", c.person_id, c.display_name, [face(c.person_id, c.display_name, c.avatar, "s28")]),
-      h("div", { class: "wl-cbody" }, [
-        h("p", { class: "wl-cline" }, [h("span", { class: "wl-name", text: c.display_name }), doc.createTextNode(" " + c.text)]),
-        h("p", { class: "wl-cmeta" }, [when(c.at, "wl-ctime")].concat(acts))
-      ])
+      h("div", { class: "wl-cbody" }, body)
     ]);
   }
 
@@ -988,7 +1317,8 @@
     if (V.commentsOn) {
       var left = h("p", { class: "wl-left", "aria-live": "polite" });
       var count = function () {
-        var n = LIM.comment - S.draft.length;
+        var reserve = S.gif && S.gif.url ? S.gif.url.length + 1 : 0;
+        var n = LIM.comment - S.draft.length - reserve;
         left.textContent = n <= 50 ? t("wall_post_left", { n: n }) : "";
       };
       var box = h("textarea", {
@@ -998,8 +1328,18 @@
       });
       box.value = S.draft;
       count();
+      if (S.gif && S.gif.url) {
+        kids.push(h("div", { class: "wl-commentgif" }, [
+          h("img", { src: S.gif.url, alt: t("wall_attached_gif") }),
+          h("button", { type: "button", class: "wl-linkbtn", text: t("wall_comment_gif_remove"),
+            on: { click: function () { S.gif = null; var b = doc.querySelector(".wl-sheet .wl-cwrite"); if (b) S.draft = b.value; P.render(); } } })
+        ]));
+      }
       kids.push(h("div", { class: "wl-cform" }, [
         box,
+        V.gifOn ? h("button", { type: "button", class: "btn btn-secondary wl-gifbtn", text: t("wall_gif_open"),
+          "aria-label": t(S.gif ? "wall_post_gif_change" : "wall_post_gif"),
+          on: { click: function () { var b = doc.querySelector(".wl-sheet .wl-cwrite"); if (b) S.draft = b.value; openGifs("comment"); } } }) : null,
         h("button", { type: "button", class: "btn btn-primary wl-csend", disabled: S.sending ? true : null,
                       text: S.sending ? t("wall_post_sending") : t("wall_comment_send"),
                       on: { click: sendComment } })
@@ -1027,8 +1367,10 @@
     if (!S || S.sending) return;
     var box = doc.querySelector(".wl-sheet .wl-cwrite");
     if (box) S.draft = box.value;
-    var text = S.draft.replace(/\s+/g, " ").trim();
-    if (!text) { if (box) box.focus(); return; }
+    var built = composeComment(S.draft, S.gif && S.gif.url);
+    if (built.error === "empty") { if (box) box.focus(); return; }
+    if (built.error) { S.note = built.error; P.render(); return; }
+    var text = built.text;
     if (!S.id) S.id = P.randomId();
     S.sending = true;
     S.note = null;
@@ -1038,6 +1380,7 @@
       S.sending = false;
       if (res.ok === true) {
         S.draft = "";
+        S.gif = null;
         S.id = "";
         if (res.comment && !res.repeated) {
           S.items.push(res.comment);
@@ -1787,6 +2130,191 @@
     ]);
   }
 
+  /* ---- the GIF sheet: trending, search, then the one they chose ---- */
+  function openGifs(where) {
+    V.gifs = { for: where, q: "", items: [], busy: true, err: false, page: 1, more: false, token: 0, picking: "", note: "" };
+    listenEscape();
+    P.render();
+    loadGifs(false);
+    focusLater(".wl-gifsearch");
+  }
+
+  function closeGifs() {
+    root.clearTimeout(gifTimer);
+    var where = V.gifs && V.gifs.for;
+    V.gifs = null;
+    quietEscape();
+    P.render();
+    focusLater(where === "comment" ? ".wl-sheet .wl-gifbtn" : ".wl-photorow .wl-gifbtn");
+  }
+
+  function scheduleGifSearch() {
+    root.clearTimeout(gifTimer);
+    gifTimer = root.setTimeout(function () { loadGifs(false); }, 350);
+  }
+
+  function loadGifs(more) {
+    var G = V && V.gifs;
+    if (!G || G.picking) return;
+    var q = normSpace(G.q).slice(0, 60);
+    var page = more ? (G.page || 1) + 1 : 1;
+    var token = (G.token = (G.token || 0) + 1);
+    var apply = function (pageData) {
+      if (!V || V.gifs !== G || G.token !== token) return;
+      var have = {};
+      G.items.forEach(function (it) { have[it.id] = 1; });
+      var fresh = more ? pageData.items.filter(function (it) { return !have[it.id]; }) : pageData.items;
+      G.busy = false;
+      G.err = false;
+      G.page = page;
+      G.more = !!pageData.more && fresh.length > 0;
+      G.items = more ? G.items.concat(fresh) : fresh;
+      var refocus = doc.activeElement && doc.activeElement.classList && doc.activeElement.classList.contains("wl-gifsearch");
+      P.render();
+      if (refocus) focusLater(".wl-gifsearch");
+    };
+    var cached = GIF_CACHE[(q || "*") + "|" + page];
+    if (cached) { apply(cached); return; }
+    G.busy = true;
+    G.err = false;
+    var refocusBusy = doc.activeElement && doc.activeElement.classList && doc.activeElement.classList.contains("wl-gifsearch");
+    P.render();
+    if (refocusBusy) focusLater(".wl-gifsearch");
+    var mine = V;
+    gifPageCached(q, page, function (url) {
+      return root.fetch(url, { method: "GET", credentials: "omit", cache: "no-store" }).then(function (res) {
+        if (!res || !res.ok) throw new Error("wall_gif_err");
+        return res.json();
+      });
+    }).then(function (got) {
+      if (V !== mine || !V.gifs || V.gifs.token !== token) return;
+      apply(got.page);
+    }, function () {
+      if (V !== mine || !V.gifs || V.gifs.token !== token) return;
+      V.gifs.busy = false;
+      V.gifs.err = true;
+      P.render();
+      focusLater(".wl-gifsearch");
+    });
+  }
+
+  function chooseGif(item) {
+    var G = V.gifs;
+    if (!G || G.picking) return;
+    G.picking = item.id;
+    G.note = "";
+    P.render();
+    var mine = V, where = G.for, pickId = item.id;
+    root.fetch(item.file, { method: "GET", credentials: "omit", cache: "force-cache" }).then(function (res) {
+      if (!res || !res.ok) throw new Error("wall_err_gif");
+      return res.blob();
+    }).then(function (blob) {
+      if (!blob || blob.size > LIM.gifBytes) throw new Error("wall_err_gif_big");
+      return prepareGif(blob);
+    }).then(function (media) {
+      if (V !== mine || !V.gifs || V.gifs.picking !== pickId) return;
+      if (where === "comment") {
+        if (!V.sheet) return;
+        V.sheet.gif = { url: item.file, w: media.w, h: media.h };
+      } else {
+        keepText();
+        V.draft.photo = null;
+        V.draft.media = media;
+        V.draft.id = "";
+      }
+      closeGifs();
+    }, function (e) {
+      if (V !== mine || !V.gifs || V.gifs.picking !== pickId) return;
+      V.gifs.picking = "";
+      V.gifs.note = e && /^wall_/.test(e.message) ? e.message : "wall_err_gif";
+      P.render();
+    });
+  }
+
+  function gifCell(item, G) {
+    var busy = G.picking === item.id;
+    var label = item.title || t("wall_gif_open");
+    var img = h("img", { alt: "", decoding: "async", src: item.file,
+      on: { error: function (e) {
+        var node = e.target;
+        if (item.preview && node.getAttribute("data-try") !== "1") {
+          node.setAttribute("data-try", "1");
+          node.src = item.preview;
+          return;
+        }
+        var li = node.parentNode;
+        while (li && li.tagName !== "LI") li = li.parentNode;
+        if (li && li.parentNode) li.parentNode.removeChild(li);
+      } } });
+    return h("li", null, [h("button", {
+      type: "button", class: "wl-gifcell" + (busy ? " busy" : ""),
+      disabled: G.picking ? true : null,
+      "aria-label": t("wall_gif_pick", { title: label }),
+      on: { click: function () { chooseGif(item); } }
+    }, [
+      img,
+      busy ? h("span", { class: "wl-gifwait" }, [h("span", { class: "spinner", "aria-hidden": "true" })]) : null
+    ])]);
+  }
+
+  function gifSheet() {
+    var G = V.gifs;
+    var searching = !!normSpace(G.q);
+    var kids = [
+      h("div", { class: "wl-sheet-head" }, [
+        h("h2", { id: "wl-gif-title", text: t("wall_gif_title") }),
+        closeX(t("wall_gif_close"), closeGifs)
+      ]),
+      h("input", {
+        type: "search", class: "wl-gifsearch", value: G.q, maxlength: "60",
+        placeholder: t("wall_gif_search"), "aria-label": t("wall_gif_search"),
+        autocomplete: "off", enterkeyhint: "search", spellcheck: "false",
+        on: { input: function (e) { G.q = e.target.value; scheduleGifSearch(); } }
+      })
+    ];
+    if (G.note) kids.push(h("p", { class: "wl-trerr", role: "alert", text: t(G.note) }));
+    if (!searching && G.items.length) kids.push(h("p", { class: "wl-gifstatus", text: t("wall_gif_trending") }));
+    if (G.busy && !G.items.length) {
+      kids.push(h("p", { class: "wl-gifstatus wl-working", role: "status" }, [
+        h("span", { class: "spinner", "aria-hidden": "true" }), " ", t("wall_gif_loading")
+      ]));
+    }
+    if (G.err && !G.items.length) {
+      kids.push(h("p", { class: "wl-trerr", role: "alert", text: t("wall_gif_err") }));
+      kids.push(h("button", { type: "button", class: "btn btn-secondary", text: t("wall_gif_retry"),
+        on: { click: function () { loadGifs(false); } } }));
+    }
+    if (!G.busy && !G.err && !G.items.length) {
+      kids.push(h("p", { class: "wl-gifstatus", text: t(searching ? "wall_gif_none" : "wall_gif_err") }));
+    }
+    if (G.items.length) {
+      var ul = h("ul", { class: "wl-gifgrid" });
+      G.items.forEach(function (item) { ul.appendChild(gifCell(item, G)); });
+      kids.push(ul);
+    }
+    if (G.more && G.items.length && !G.picking) {
+      kids.push(h("button", { type: "button", class: "wl-linkbtn", text: t("wall_gif_more"),
+        on: { click: function () { loadGifs(true); } } }));
+    }
+    if (G.for !== "comment") {
+      var file = h("input", { type: "file", accept: "image/gif", class: "wl-file", id: "wl_giphone",
+        on: { change: function (e) {
+          var f = e.target.files && e.target.files[0];
+          e.target.value = "";
+          if (!f) return;
+          closeGifs();
+          pick("gif", f);
+        } } });
+      kids.push(h("div", { class: "wl-photorow wl-gifphone" }, [
+        file,
+        h("label", { class: "btn btn-secondary wl-filelabel", for: "wl_giphone", text: t("wall_gif_phone") })
+      ]));
+    }
+    return h("div", { class: "wl-scrim wl-gifscrim", on: { click: function (e) { if (e.target === e.currentTarget) closeGifs(); } } }, [
+      h("div", { class: "wl-sheet wl-gifsheet", role: "dialog", "aria-modal": "true", "aria-labelledby": "wl-gif-title" }, kids)
+    ]);
+  }
+
   /* ---- writing a post: words, and a photo, a video or a GIF ---- */
   function composeScreen() {
     var left = 1000 - V.draft.text.length;
@@ -1816,7 +2344,14 @@
     };
     attach("wl_file", "image/jpeg,image/png,image/heic,image/webp", "wall_post_photo", "wall_post_photo_change", V.photosOn, "photo");
     attach("wl_vfile", "video/mp4,video/quicktime,video/*", "wall_post_video", "wall_post_video_change", V.videoOn, "video");
-    attach("wl_gfile", "image/gif", "wall_post_gif", "wall_post_gif_change", V.gifOn, "gif");
+    if (V.gifOn && (!has || (V.draft.media && V.draft.media.type === "gif"))) {
+      var gifMine = !!(V.draft.media && V.draft.media.type === "gif");
+      row.push(h("button", {
+        type: "button", class: "btn btn-secondary wl-gifbtn",
+        text: t(gifMine ? "wall_post_gif_change" : "wall_post_gif"),
+        on: { click: function () { keepText(); openGifs("post"); } }
+      }));
+    }
     if (has) {
       row.push(h("button", {
         type: "button", class: "wl-linkbtn", text: t(V.draft.photo ? "wall_post_photo_remove" : "wall_post_file_remove"),
@@ -1835,7 +2370,7 @@
       preview(),
       row.length ? h("div", { class: "wl-photorow" }, row) : null,
       V.photoBusy ? h("p", { class: "wl-working", role: "status" }, [h("span", { class: "spinner", "aria-hidden": "true" }), " ",
-        t(V.photoBusy === "squeeze" ? "wall_video_squeezing" : V.photoBusy === "video" ? "wall_video_reading" : "wall_preparing")]) : null,
+        t(V.photoBusy === "squeeze" ? "wall_video_squeezing" : V.photoBusy === "video" ? "wall_video_reading" : V.photoBusy === "gif" ? "wall_gif_getting" : "wall_preparing")]) : null,
       h("div", { class: "btn-row" }, [
         h("button", {
           type: "button", class: "btn btn-primary", disabled: V.busy || V.photoBusy ? true : null,
@@ -1905,7 +2440,7 @@
     V.msg = null;
     if (kind === "photo") return pickPhoto(file);
     var token = P.state.token, mine = V;
-    V.photoBusy = kind === "video" ? "video" : true;
+    V.photoBusy = kind === "video" ? "video" : "gif";
     P.render();
     var job = kind === "video" ? prepareVideo(file, function () { if (V === mine) { V.photoBusy = "squeeze"; P.render(); } }) : prepareGif(file);
     job.then(function (media) {
@@ -2163,13 +2698,9 @@
   function prepareGif(file) {
     if (file.size > LIM.gifBytes) return fail("wall_err_gif_big");
     return readB64(file).then(function (b64) {
-      var head = root.atob(b64.slice(0, 16));
-      var sig = head.slice(0, 6);
-      var w = head.charCodeAt(6) | (head.charCodeAt(7) << 8);
-      var hgt = head.charCodeAt(8) | (head.charCodeAt(9) << 8);
-      if ((sig !== "GIF87a" && sig !== "GIF89a") || !w || !hgt) return fail("wall_err_gif");
-      if (Math.max(w, hgt) > LIM.gifPx) return fail("wall_err_gif_big");
-      return { type: "gif", data: b64, w: w, h: hgt };
+      var meta = gifCheck(b64);
+      if (!meta.ok) return fail(meta.key);
+      return { type: "gif", data: b64, w: meta.w, h: meta.h };
     });
   }
 
@@ -2289,6 +2820,7 @@
     var page = h("div", { class: "wl wl-" + V.step }, [
       V.viewing ? photoViewer() : null,
       V.sheet ? sheetScreen() : null,
+      V.gifs ? gifSheet() : null,
       V.report ? reportScreen() : null,
       h("div", { class: "page-head" }, [back, h("h1", { text: title })]),
       /* The message, announced. P.msgBox takes (kind, icon, words). role=alert so a screen reader
@@ -2330,6 +2862,8 @@
     AV = {};
     AVGONE = {};
     avAsking = false;
+    trClear();
+    gifClear();
   }
 
   root.CCCWall = {
@@ -2351,12 +2885,17 @@
         groupsOn: V.groupsOn, groups: V.groups.length, group: V.group, audience: V.draft.audience,
         reportsOpen: V.reportsOpen, admin: V.admin ? (V.admin.open || "list") : null, review: V.review ? V.review.items.length : null,
         faces: Object.keys(AV).length,
+        gifs: V.gifs ? V.gifs.items.length : null,
         playing: Object.keys(MEDIA).filter(function (s) { return MEDIA[s].playing; }).map(Number)
       };
     },
     /* For the tests: the pure parts of the video and GIF checks, with no screen in the way. */
     parts: { initials: initials, tone: avatarTone, clock: clock, ago: ago, postError: postError, prepareGif: prepareGif,
-             recMime: recMime, limits: LIM },
+             recMime: recMime, limits: LIM, guessLang: guessLang, translationPlan: translationPlan,
+             parseGtx: parseGtx, translateCached: translateCached, trClear: trClear, gifCheck: gifCheck,
+             parseGifList: parseGifList, readGifPage: readGifPage, gifEndpoint: gifEndpoint, gifClear: gifClear,
+             gifPageCached: gifPageCached,
+             splitGifComment: splitGifComment, composeComment: composeComment, gifUrlOk: gifUrlOk },
     /* Sign out, or a new person on this shared phone: nothing about the wall stays behind, and
        that includes the Escape listener, the faces, the videos and their Blob URLs. */
     reset: function () {
