@@ -425,7 +425,10 @@
     var f = V.s.form;
     if (!f || f.busy) return;
     var changes = formChanges(f);
-    if (!Object.keys(changes).length) { f.err = "ps_err_NO_CHANGE"; f.field = ""; P.render(); return; }
+    // Cristy, Dec 19, 2026: when the facts are already right, the note alone can be sent (a reason
+    // only correction, for example a supervisor explaining the right rate). Only an empty form with
+    // no note is still refused.
+    if (!Object.keys(changes).length && f.values.reason.trim().length < 5) { f.err = "ps_err_NO_CHANGE"; f.field = "reason"; P.render(); return; }
     if (f.values.reason.trim().length < 5) { f.err = "ps_err_REASON"; f.field = "reason"; P.render(); return; }
     f.busy = true;
     f.err = null;
@@ -742,7 +745,7 @@
   function auditList(c) {
     var h = P.h, t = P.t;
     return h("ol", { class: "ps-audit" }, c.audit.map(function (a) {
-      var what = a.field ? t("ps_audit_change", { field: t("ps_field_" + a.field), old: fieldValueWords(a.field, a.old), new: fieldValueWords(a.field, a.new) }) : "";
+      var what = a.field && a.field !== "reason_only" ? t("ps_audit_change", { field: t("ps_field_" + a.field), old: fieldValueWords(a.field, a.old), new: fieldValueWords(a.field, a.new) }) : "";
       return h("li", null, [
         h("p", { class: "ps-audit-head", text: t("ps_audit_" + a.event) + " · " + a.actor_name + " (" + t("ps_role_" + (ROLES.indexOf(a.role) !== -1 ? a.role : "cleaner")) + ")" }),
         h("p", { class: "ps-corr-meta", text: momentWords(a.at) }),

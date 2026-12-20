@@ -113,8 +113,8 @@
     ["ps_kind_deduction", "Deduction", "Descuento"],
     ["ps_kind_reimbursement", "Reimbursement", "Reembolso"],
 
-    ["ps_form_lead", "Fix the facts of this line. Your supervisor approves it, then Cristy.",
-      "Corrige los datos de esta línea. Tu supervisor la aprueba y después Cristy."],
+    ["ps_form_lead", "Fix the facts of this line. If the facts are right, leave them as they are and explain in the note. Your supervisor approves it, then Cristy.",
+      "Corrige los datos de esta línea. Si los datos están bien, déjalos como están y explica en la nota. Tu supervisor la aprueba y después Cristy."],
     ["ps_f_pay_note",
       "Pay amounts can never be edited, by anyone. After both approvals the pay is worked out again from the approved rates.",
       "Nadie puede editar los montos de pago. Después de las dos aprobaciones, el pago se calcula de nuevo con las tarifas aprobadas."],
