@@ -1,16 +1,4 @@
-/* CCC Team Portal "Region Health" strings (December 21, 2026), lazily loaded with regionhealth.js and
- * regionhealth.css. docs/region-health.md.
- *
- * Part of the Region Health bundle: these three files are fetched only when somebody opens the tile
- * on home, never at sign in. The two tile strings are the exception and live in web/i18n.js, because
- * home draws the tile before this file exists.
- *
- * Copy rules, the same as web/i18n.js: no em dash, no en dash, and no hyphen used as a dash. The
- * Spanish speaks to the reader as tu and never names a gender. There is no money anywhere on this
- * screen, and none of these words may ever name one.
- *
- * tests/web/regionhealth.html checks that every row has both languages and that none has a dash.
- */
+/* CCC Team Portal "Region Health" strings (December 21, 2026), EN and ES. docs/region-health.md. */
 (function (root) {
   "use strict";
 
@@ -51,6 +39,11 @@
     ["rh_st_tight", "Tight", "Personal justo"],
     ["rh_st_understaffed", "Understaffed", "Falta personal"],
     ["rh_st_unknown", "Not reported", "Sin reporte"],
+    ["rh_st_staffed", "Staffed", "Con personal"],
+    ["rh_st_overstaffed", "Overstaffed", "Personal de sobra"],
+    ["rh_staff_for", "Set staffing for {region}", "Elegir el personal de {region}"],
+    ["rh_staff_saving", "Saving...", "Guardando..."],
+    ["rh_staff_err", "Could not save. Try again.", "No se pudo guardar. Inténtalo otra vez."],
     ["rh_spots_1", "1 open spot", "1 puesto abierto"],
     ["rh_spots_n", "{n} open spots", "{n} puestos abiertos"],
     ["rh_count_0", "None this week", "Cero esta semana"],

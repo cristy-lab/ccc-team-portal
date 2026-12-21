@@ -1,12 +1,4 @@
-/* CCC Team Portal: the Region Health bundle (December 21, 2026). docs/region-health.md.
- * web/app.js fetches it the first time somebody opens the tile on home (bundleReady("regionhealth")),
- * and tools/build_gas_html.py inlines it for Apps Script.
- *
- * Every surface, line and text colour comes from the tokens in web/app.css, so light and dark both
- * follow the app. The three status colours are the screen's own, set once below for light and once
- * for dark, and every one of them travels with its name and its shape, never alone.
- */
-
+/* CCC Team Portal: the Region Health bundle (December 21, 2026). docs/region-health.md. */
 .rh {
   --rh-green: #23914F; --rh-yellow: #E09A0B; --rh-red: #D2412F;
   --rh-green-bg: var(--success-bg); --rh-green-text: var(--success-text);
@@ -181,14 +173,7 @@ html[data-screen="regionhealth"] .topbar-inner { max-width: 1120px; }
   .rh-sweep .rh-needle { animation: none; }
 }
 
-/* ---- The darker diamond background (Cristy, December 21, 2026) ----
- * "Make my background darker and with diamonds in the background." Only this screen: the page behind
- * the cards turns deep obsidian and midnight navy, the same in light and dark portal mode, with the
- * cut diamond lattice of web/img/regionhealth-diamonds.svg repeated over it (tools/build_gas_html.py
- * writes that picture into the Apps Script page as a data URI, the way it does the other lattice
- * pictures). No inline style and no script draws any of it, so the page CSP has nothing to block.
- * The words that sit straight on the page (Back, the title, the subtitle, the Path to Green heading
- * and its line) turn light. Everything inside a card keeps the card's own colours. */
+/* The darker diamond background (Cristy, December 21, 2026), this screen only. */
 html[data-screen="regionhealth"],
 html[data-screen="regionhealth"] body {
   background-color: #06051A;
@@ -220,3 +205,14 @@ html[data-screen="regionhealth"] .rh-legend { box-shadow: 0 1px 2px rgba(0, 0, 0
   html[data-screen="regionhealth"] .rh-step,
   html[data-screen="regionhealth"] .rh-legend { border-color: rgba(255, 255, 255, 0.12); }
 }
+
+/* The owner's staffing buttons, one segmented row per card (owner only). */
+.rh-staff-wrap { margin-top: 12px; }
+.rh-staff { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; padding: 3px;
+  border-radius: 12px; background: var(--rh-track); border: 1px solid var(--line); }
+.rh-staff-btn { min-height: 40px; padding: 6px 4px; border: 0; border-radius: 9px; background: transparent;
+  color: var(--text); font: 700 13px var(--sans); cursor: pointer; }
+.rh-staff-btn[aria-pressed="true"] { background: var(--text); color: var(--surface); }
+.rh-staff-btn:disabled { cursor: default; opacity: 0.7; }
+.rh-staff-btn:focus-visible { outline: 2px solid var(--rh-yellow); outline-offset: 1px; }
+.rh-staff-msg { margin: 4px 0 0; min-height: 18px; font-size: 13px; color: var(--muted); }

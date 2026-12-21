@@ -1,33 +1,14 @@
-/* CCC Team Portal "Region Health" screen (December 21, 2026), lazily loaded with regionhealth_i18n.js
- * and regionhealth.css. docs/region-health.md.
- *
- * Cristy asked for one page that everybody in the company can open: every field region as Green,
- * Yellow or Red on a gauge, the levers that set the color, and, on the same page, what each region
- * needs to do to get to Green.
- *
- * The rules this screen keeps:
- *   * Every role sees it. It asks the backend for region_health and nothing else.
- *   * There is no money on it, ever. The answer is read through the same whitelist the backend uses
- *     (clean below), so a field that is not named here is never drawn.
- *   * If the backend does not know region_health yet (Unknown action) or the call fails, the screen
- *     draws its own copy of the sample (the scan's answer on its made up fixtures) with a small
- *     "Sample data" note, so it always shows something whole. A failed call also offers Try again.
- *   * Every word from the backend is drawn as text, never as HTML, and nothing is written to phone
- *     storage. The answer lives in memory only.
- *   * Color is never the only sign: every color comes with its name and its own shape (a circle with
- *     a check for Green, a triangle for Yellow, an octagon for Red).
- *   * The lever bars are SVG rectangles with a width attribute, never an inline style: the page's
-   *   Content Security Policy (style-src 'self') blocks inline styles, which would leave every bar full.
-   * The needle sweeps in once, the first time the gauges are drawn, and never when the phone asks
- *     for less motion.
- */
+/* CCC Team Portal "Region Health" screen (December 21, 2026). docs/region-health.md.
+ * Every role sees it; no money, ever; backend words are drawn as text; color always comes with its
+ * name and shape; no inline styles (CSP style-src 'self'). Falls back to its own sample. */
 (function (root) {
   "use strict";
 
   var doc = root.document, P = null, V = null;
   var SVGNS = "http://www.w3.org/2000/svg";
   var COLORS = ["green", "yellow", "red"];
-  var STAFF = ["ok", "tight", "understaffed", "unknown"];
+  var STAFF = ["ok", "staffed", "tight", "understaffed", "overstaffed", "unknown"];
+  var SET_STAFF = ["understaffed", "staffed", "overstaffed"];
   var STALE_MS = 5 * 60 * 1000;
 
   /* The scoring numbers, the same as config/region_health_rules.json (tests/test_region_health.py
@@ -231,7 +212,7 @@
   function issueTone(taken) { return taken === 0 ? "ok" : taken >= 20 ? "bad" : "warn"; }
 
   function levers(r) {
-    var staffTone = { ok: "ok", tight: "warn", understaffed: "bad", unknown: "none" }[r.staffing];
+    var staffTone = { ok: "ok", staffed: "ok", overstaffed: "ok", tight: "warn", understaffed: "bad", unknown: "none" }[r.staffing];
     var staffVal = t("rh_st_" + r.staffing);
     if (r.spots && (r.staffing === "understaffed" || r.staffing === "tight")) {
       staffVal += ", " + (r.spots === 1 ? t("rh_spots_1") : t("rh_spots_n", { n: r.spots }));
@@ -254,7 +235,8 @@
     return el("li", { class: "rh-card rh-c-" + r.color, "data-region": r.key, "data-color": r.color }, [
       el("div", { class: "rh-card-head" }, [el("h3", { class: "rh-name", text: r.region }), badge(r.color)]),
       gauge(r, d),
-      levers(r)
+      levers(r),
+      staffToggle(r)
     ]);
   }
 
@@ -325,6 +307,53 @@
     } catch (e) {
       return iso.slice(0, 10);
     }
+  }
+
+  /* The owner's staffing buttons (December 21, 2026): owner only. */
+  function owner() {
+    var w = P.state.dash && P.state.dash.worker_status;
+    return !!(w && w.owner === true);
+  }
+
+  function staffToggle(r) {
+    if (!owner()) return null;
+    var saving = V.saving === r.key;
+    var box = el("div", { class: "rh-staff", role: "group", "aria-label": t("rh_staff_for", { region: r.region }) },
+      SET_STAFF.map(function (s) {
+        var on = r.staffing === s || (s === "staffed" && r.staffing === "ok");
+        return el("button", { type: "button", class: "rh-staff-btn", "data-staff": s, "aria-pressed": on ? "true" : "false",
+          disabled: !!V.saving, text: t("rh_st_" + s), on: { click: function () { if (!on) setStaff(r.key, s); } } });
+      }));
+    var msg = saving ? t("rh_staff_saving") : V.staffErr === r.key ? t("rh_staff_err") : "";
+    return el("div", { class: "rh-staff-wrap" }, [box,
+      el("p", { class: "rh-staff-msg", role: "status", text: msg })]);
+  }
+
+  function setStaff(key, staffing) {
+    if (!V || V.saving) return;
+    var token = P.state.token, was = V;
+    V.saving = key;
+    V.staffErr = "";
+    P.render();
+    P.api("region_health_set_staffing", { token: token, region: key, staffing: staffing }).then(function (res) {
+      if (V !== was || token !== P.state.token) return;
+      V.saving = "";
+      var e = res && res.error;
+      if (res && res.ok && Array.isArray(res.regions)) {
+        V.seq++;
+        V.data = clean(res, false);
+        V.offline = false;
+        V.at = Date.now();
+      } else if (e && (e.code === "AUTH_INVALID" || e.code === "AUTH_EXPIRED")) {
+        P.signOut("signin_again");
+        return;
+      } else {
+        V.staffErr = key;
+      }
+      P.render();
+      var b = doc.querySelector('.rh-card[data-region="' + key.replace(/[^a-z0-9_]/g, "") + '"] .rh-staff-btn[aria-pressed="true"]');
+      if (b) b.focus();
+    });
   }
 
   /* ---- The screen ---- */
