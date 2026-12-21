@@ -551,7 +551,8 @@
     // 0.4.5: a cut gem for Core values, which is the company mark and the app's own motif.
     team: [["circle", { cx: 9, cy: 8, r: 4 }], ["path", { d: "M2 21a7 7 0 0 1 14 0M16 4a4 4 0 0 1 0 8M22 21a7 7 0 0 0-4-6.3" }]],
     book: [["path", { d: "M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z" }], ["path", { d: "M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z" }]],
-    gem: [["path", { d: "M6 3h12l4 6-10 12L2 9z" }], ["path", { d: "M2 9h20M9 9 6 3M15 9l3-6M9 9l3 12M15 9l-3 12" }]]
+    gem: [["path", { d: "M6 3h12l4 6-10 12L2 9z" }], ["path", { d: "M2 9h20M9 9 6 3M15 9l3-6M9 9l3 12M15 9l-3 12" }]],
+    gauge: [["path", { d: "M3 18a9 9 0 0 1 18 0M12 18l4-6" }]]
   };
 
   function svgEl(tag, attrs, children) {
@@ -658,8 +659,8 @@
     wishPending: {} // person id -> {emoji: true} while a wish is on its way
   };
 
-  var ROUTES = ["login", "choose", "verify", "home", "calendar", "request", "requests", "done", "training", "welcome", "messages", "chat", "status", "states", "values", "supplies", "wall", "pay", "reads", "division", "divisions"];
-  var AUTH_ROUTES = { home: 1, calendar: 1, request: 1, requests: 1, done: 1, training: 1, welcome: 1, messages: 1, chat: 1, status: 1, states: 1, values: 1, supplies: 1, wall: 1, pay: 1, reads: 1, division: 1, divisions: 1 };
+  var ROUTES = ["login", "choose", "verify", "home", "calendar", "request", "requests", "done", "training", "welcome", "messages", "chat", "status", "states", "values", "supplies", "wall", "pay", "reads", "division", "divisions", "regionhealth"];
+  var AUTH_ROUTES = { home: 1, calendar: 1, request: 1, requests: 1, done: 1, training: 1, welcome: 1, messages: 1, chat: 1, status: 1, states: 1, values: 1, supplies: 1, wall: 1, pay: 1, reads: 1, division: 1, divisions: 1, regionhealth: 1 };
   // states (0.4.0) is not here on purpose: it needs no dashboard, so a failing one cannot stop it.
   var DATA_ROUTES = { home: 1, calendar: 1, requests: 1 };
   var OPEN_RE = /^([do]:[A-Za-z0-9_.]{1,64}|g:[a-z0-9]+(-[a-z0-9]+)*)$/;
@@ -1068,6 +1069,7 @@
     reads: { route: "reads", js: ["reads_i18n.js", "reads.js"] },
     // Choose your division: the picker and the office review.
     division: { route: "division divisions", js: ["division_i18n.js", "division.js"] },
+    regionhealth: { route: "regionhealth", js: ["regionhealth_i18n.js", "regionhealth.js"] },
     // 0.4.2: the owner preview controls, her phone only, like the Status bundle (13.14).
     preview: { route: "training", js: ["preview.js"] },
     letter: { route: "welcome", js: [] },
@@ -1692,6 +1694,7 @@
       // Where we work (0.4.5). Cristy asked for a tile: "I want a tile." The globe by the
       // greeting stays, because it is part of that picture, not a button competing with this one.
       tile({ route: "states", icon: "pin", tone: "ti-lblue", title: t("tile_states_title"), sub: t("tile_states_sub") }),
+      tile({ route: "regionhealth", icon: "gauge", tone: "ti-blue", title: t("tile_rh_title"), sub: t("tile_rh_sub") }),
       // The team wall (0.5.0): only when the backend says this person has it, the same rule as
       // Messages below. The switch starts off, so until it is turned on nobody sees this tile.
       dash.wall && dash.wall.enabled === true ? tile({ route: "wall", icon: "wall", tone: "ti-peach",
@@ -2944,6 +2947,11 @@
       h("div", { class: "page-head" }, [backButton("home"), h("h1", { text: t("tile_values_title") })]),
       bundleWait("values")
     ]);
+  };
+
+  SCREENS.regionhealth = function () {
+    if (bundleReady("regionhealth") && root.CCCRH) return root.CCCRH.screen();
+    return h("div", { class: "rh" }, [h("div", { class: "page-head" }, [backButton("home"), h("h1", { text: t("tile_rh_title") })]), bundleWait("regionhealth")]);
   };
 
   /* Cleaning kit (0.5.4-6): the whole screen comes from the Supplies bundle, fetched when the tile

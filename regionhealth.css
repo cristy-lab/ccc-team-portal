@@ -1,0 +1,222 @@
+/* CCC Team Portal: the Region Health bundle (December 21, 2026). docs/region-health.md.
+ * web/app.js fetches it the first time somebody opens the tile on home (bundleReady("regionhealth")),
+ * and tools/build_gas_html.py inlines it for Apps Script.
+ *
+ * Every surface, line and text colour comes from the tokens in web/app.css, so light and dark both
+ * follow the app. The three status colours are the screen's own, set once below for light and once
+ * for dark, and every one of them travels with its name and its shape, never alone.
+ */
+
+.rh {
+  --rh-green: #23914F; --rh-yellow: #E09A0B; --rh-red: #D2412F;
+  --rh-green-bg: var(--success-bg); --rh-green-text: var(--success-text);
+  --rh-yellow-bg: #FFF1CC; --rh-yellow-text: #664400;
+  --rh-red-bg: var(--danger-bg); --rh-red-text: var(--danger-text);
+  --rh-track: rgba(27, 23, 90, 0.08);
+  --rh-glyph: #FFFFFF;
+}
+@media (prefers-color-scheme: dark) {
+  .rh {
+    --rh-green: #5FD393; --rh-yellow: #FFC857; --rh-red: #FF7B6B;
+    --rh-yellow-bg: #3D3315; --rh-yellow-text: #FFE3A1;
+    --rh-track: rgba(255, 255, 255, 0.08);
+    --rh-glyph: #0E0C29;
+  }
+}
+
+/* The page is wider on this one screen, so a tablet shows two gauges a row and a desktop three. */
+html[data-screen="regionhealth"] .app,
+html[data-screen="regionhealth"] .topbar-inner { max-width: 1120px; }
+
+.rh .page-head { margin-bottom: 4px; }
+.rh p, .rh h1, .rh h2, .rh h3, .rh li { overflow-wrap: anywhere; }
+.rh-sub { margin: 2px 0 12px; color: var(--muted); font-size: 16px; }
+.rh-muted { color: var(--muted); margin: 0 0 12px; }
+.rh-h2 { font-size: 21px; margin: 0 0 6px; }
+
+.rh-meta { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
+.rh-chip {
+  display: inline-flex; align-items: center; min-height: 30px; padding: 4px 12px; border-radius: 999px;
+  background: var(--surface); border: 1px solid var(--line); color: var(--muted); font-size: 14px; font-weight: 600;
+}
+.rh-chip-sample { background: var(--peach-tint); color: var(--progress-text); border-color: transparent; }
+.rh-sample-note { display: grid; gap: 10px; justify-items: start; margin: 0 0 14px; }
+.rh-sample-note .msg-box { width: 100%; }
+
+.rh-wait { display: grid; gap: 14px; }
+.rh-skel { height: 260px; }
+
+/* ---- The shapes that go with each colour ---- */
+.rh-shape { width: 18px; height: 18px; flex: none; }
+.rh-c-green .rh-shape, .rh-shape.rh-c-green { fill: var(--rh-green); }
+.rh-c-yellow .rh-shape { fill: var(--rh-yellow); }
+.rh-c-red .rh-shape { fill: var(--rh-red); }
+.rh-glyph { fill: none; stroke: var(--rh-glyph); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* White on yellow is too faint to read as a mark, so the yellow shape carries a navy one. */
+.rh-c-yellow .rh-glyph, .rh-flag.rh-t-warn .rh-glyph { stroke: #1B175A; }
+
+.rh-badge {
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 7px; border-radius: 999px;
+  font-size: 14px; font-weight: 700; line-height: 1.2; white-space: nowrap;
+}
+.rh-badge.rh-c-green { background: var(--rh-green-bg); color: var(--rh-green-text); }
+.rh-badge.rh-c-yellow { background: var(--rh-yellow-bg); color: var(--rh-yellow-text); }
+.rh-badge.rh-c-red { background: var(--rh-red-bg); color: var(--rh-red-text); }
+
+/* ---- The summary strip ---- */
+.rh-summary { list-style: none; margin: 0 0 18px; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.rh-sum {
+  display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 10px; align-items: center;
+  padding: 12px; border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--surface);
+  box-shadow: var(--shadow-sm); min-width: 0;
+}
+.rh-sum-shape { grid-row: span 2; width: 28px; height: 28px; }
+.rh-sum-n { font-size: 28px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.rh-sum-label { font-size: 14px; font-weight: 700; color: var(--muted); }
+.rh-sum.rh-c-green { border-top: 4px solid var(--rh-green); }
+.rh-sum.rh-c-yellow { border-top: 4px solid var(--rh-yellow); }
+.rh-sum.rh-c-red { border-top: 4px solid var(--rh-red); }
+@media (max-width: 359px) {
+  .rh-sum { grid-template-columns: 1fr; justify-items: center; text-align: center; padding: 10px 4px; }
+  .rh-sum-shape { grid-row: auto; width: 22px; height: 22px; }
+  .rh-sum-n { font-size: 24px; }
+}
+
+/* ---- The cards ---- */
+.rh-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr; gap: 14px; }
+@media (min-width: 640px) { .rh-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1000px) { .rh-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+.rh-card {
+  position: relative; padding: 16px; border-radius: var(--radius); background: var(--surface);
+  border: 1px solid var(--line); box-shadow: var(--shadow-sm); overflow: hidden; min-width: 0;
+}
+.rh-card::before { content: ""; position: absolute; inset-inline: 0; inset-block-start: 0; height: 5px; }
+.rh-card.rh-c-green::before { background: var(--rh-green); }
+.rh-card.rh-c-yellow::before { background: var(--rh-yellow); }
+.rh-card.rh-c-red::before { background: var(--rh-red); }
+.rh-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.rh-name { font-size: 20px; margin: 0; }
+
+/* ---- The gauge ---- */
+.rh-gauge { margin: 8px auto 4px; max-width: 290px; text-align: center; }
+.rh-gauge-svg { display: block; width: 100%; height: auto; overflow: visible; }
+.rh-track { fill: none; stroke: var(--rh-track); stroke-width: 26; }
+.rh-zone { fill: none; stroke-width: 16; }
+.rh-z-red { stroke: var(--rh-red); }
+.rh-z-yellow { stroke: var(--rh-yellow); }
+.rh-z-green { stroke: var(--rh-green); }
+.rh-tick { stroke: var(--muted); stroke-width: 1.2; opacity: 0.55; }
+.rh-tick-major { stroke-width: 2; opacity: 0.9; }
+.rh-tick-label { fill: var(--muted); font: 600 10px var(--sans); }
+.rh-needle { fill: var(--text); transform-box: view-box; transform-origin: 110px 112px; }
+.rh-hub { fill: var(--text); }
+.rh-hub-dot { fill: var(--surface); }
+.rh-sweep .rh-needle { animation: rh-sweep 1.1s cubic-bezier(0.22, 1.2, 0.36, 1) both; }
+@keyframes rh-sweep { from { transform: rotate(-90deg); } }
+.rh-score { margin: -2px 0 0; display: flex; align-items: baseline; justify-content: center; gap: 6px; }
+.rh-score-n { font-size: 40px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+.rh-score-of { color: var(--muted); font-weight: 600; }
+
+/* ---- The levers ---- */
+.rh-levers-wrap { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px; }
+.rh-levers-h { font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0 0 8px; }
+.rh-levers { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.rh-lever {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name val" "bar bar" "pts pts";
+  column-gap: 8px; row-gap: 3px; font-size: 15px;
+}
+.rh-lever-name { grid-area: name; font-weight: 700; }
+.rh-lever-val { grid-area: val; text-align: end; color: var(--text); }
+.rh-bar { grid-area: bar; height: 8px; border-radius: 999px; background: var(--rh-track); overflow: hidden; }
+.rh-bar-svg { display: block; width: 100%; height: 100%; }
+.rh-bar-fill { fill: var(--muted); }
+.rh-lever-pts { grid-area: pts; font-size: 13px; color: var(--muted); }
+.rh-t-ok .rh-bar { background: var(--rh-green-bg); }
+.rh-t-warn .rh-bar-fill { fill: var(--rh-yellow); }
+.rh-t-bad .rh-bar-fill { fill: var(--rh-red); }
+.rh-t-bad .rh-lever-val { color: var(--rh-red-text); font-weight: 700; }
+.rh-flag {
+  display: flex; align-items: center; gap: 8px; margin: 12px 0 0; padding: 8px 10px; border-radius: var(--radius-sm);
+  font-weight: 700; font-size: 15px;
+}
+.rh-flag.rh-t-bad { background: var(--rh-red-bg); color: var(--rh-red-text); }
+.rh-flag.rh-t-bad .rh-shape { fill: var(--rh-red); }
+.rh-flag.rh-t-warn { background: var(--rh-yellow-bg); color: var(--rh-yellow-text); }
+.rh-flag.rh-t-warn .rh-shape { fill: var(--rh-yellow); }
+.rh-note { margin: 8px 0 0; color: var(--muted); font-size: 14px; font-style: italic; }
+
+/* ---- What's needed to get to Green, and the legend ---- */
+.rh-lower { display: grid; gap: 22px; margin-top: 26px; }
+@media (min-width: 1000px) { .rh-lower { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: start; } }
+.rh-path-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+@media (min-width: 640px) and (max-width: 999px) { .rh-path-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.rh-step {
+  padding: 14px 14px 12px 18px; border-radius: var(--radius-sm); background: var(--surface);
+  border: 1px solid var(--line); box-shadow: var(--shadow-sm); position: relative; overflow: hidden; min-width: 0;
+}
+.rh-step::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: 5px; }
+.rh-step.rh-c-green::before { background: var(--rh-green); }
+.rh-step.rh-c-yellow::before { background: var(--rh-yellow); }
+.rh-step.rh-c-red::before { background: var(--rh-red); }
+.rh-step-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.rh-step-name { font-size: 18px; margin: 0; }
+.rh-step-score { margin-inline-start: auto; color: var(--muted); font-weight: 700; font-variant-numeric: tabular-nums; }
+.rh-step-kind { margin: 8px 0 4px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 700; }
+.rh-step-items { margin: 0; padding-inline-start: 20px; display: grid; gap: 4px; }
+.rh-step-items li::marker { color: var(--muted); }
+
+.rh-legend {
+  padding: 16px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line);
+  box-shadow: var(--shadow-sm); min-width: 0;
+}
+.rh-legend p { margin: 12px 0 6px; }
+.rh-leg-colors { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+.rh-leg-row { display: flex; align-items: flex-start; gap: 10px; }
+.rh-leg-row .rh-badge { min-width: 104px; }
+.rh-leg-levers { margin: 0; padding-inline-start: 20px; display: grid; gap: 4px; }
+.rh-legend .rh-muted { margin: 12px 0 0; font-size: 14px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rh-sweep .rh-needle { animation: none; }
+}
+
+/* ---- The darker diamond background (Cristy, December 21, 2026) ----
+ * "Make my background darker and with diamonds in the background." Only this screen: the page behind
+ * the cards turns deep obsidian and midnight navy, the same in light and dark portal mode, with the
+ * cut diamond lattice of web/img/regionhealth-diamonds.svg repeated over it (tools/build_gas_html.py
+ * writes that picture into the Apps Script page as a data URI, the way it does the other lattice
+ * pictures). No inline style and no script draws any of it, so the page CSP has nothing to block.
+ * The words that sit straight on the page (Back, the title, the subtitle, the Path to Green heading
+ * and its line) turn light. Everything inside a card keeps the card's own colours. */
+html[data-screen="regionhealth"],
+html[data-screen="regionhealth"] body {
+  background-color: #06051A;
+  background-image:
+    radial-gradient(120% 70% at 50% -10%, rgba(74, 86, 196, 0.26), rgba(74, 86, 196, 0) 62%),
+    radial-gradient(80% 50% at 100% 100%, rgba(120, 140, 230, 0.10), rgba(120, 140, 230, 0) 60%),
+    url(img/regionhealth-diamonds.svg),
+    linear-gradient(180deg, #0B0A26 0%, #06051A 55%, #030210 100%);
+  background-repeat: no-repeat, no-repeat, repeat, no-repeat;
+  background-attachment: fixed, fixed, fixed, fixed;
+}
+html[data-screen="regionhealth"] .rh .back-btn,
+html[data-screen="regionhealth"] .rh .page-head h1,
+html[data-screen="regionhealth"] .rh-path > .rh-h2,
+html[data-screen="regionhealth"] .rh-regions > .rh-h2 { color: #F4F3FB; }
+html[data-screen="regionhealth"] .rh-sub,
+html[data-screen="regionhealth"] .rh-path > .rh-muted,
+html[data-screen="regionhealth"] .rh > .rh-muted { color: #CBC8E6; }
+/* The chips and the cards lift off the dark page with a faint edge of light. */
+html[data-screen="regionhealth"] .rh-chip { background: rgba(255, 255, 255, 0.07); border-color: rgba(255, 255, 255, 0.16); color: #DCD9F2; }
+html[data-screen="regionhealth"] .rh-chip-sample { background: #3B2837; color: #FFD2BD; border-color: transparent; }
+html[data-screen="regionhealth"] .rh-card,
+html[data-screen="regionhealth"] .rh-sum,
+html[data-screen="regionhealth"] .rh-step,
+html[data-screen="regionhealth"] .rh-legend { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 10px 30px rgba(0, 0, 0, 0.28); }
+@media (prefers-color-scheme: dark) {
+  html[data-screen="regionhealth"] .rh-card,
+  html[data-screen="regionhealth"] .rh-sum,
+  html[data-screen="regionhealth"] .rh-step,
+  html[data-screen="regionhealth"] .rh-legend { border-color: rgba(255, 255, 255, 0.12); }
+}

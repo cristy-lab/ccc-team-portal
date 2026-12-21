@@ -1,0 +1,99 @@
+/* CCC Team Portal "Region Health" strings (December 21, 2026), lazily loaded with regionhealth.js and
+ * regionhealth.css. docs/region-health.md.
+ *
+ * Part of the Region Health bundle: these three files are fetched only when somebody opens the tile
+ * on home, never at sign in. The two tile strings are the exception and live in web/i18n.js, because
+ * home draws the tile before this file exists.
+ *
+ * Copy rules, the same as web/i18n.js: no em dash, no en dash, and no hyphen used as a dash. The
+ * Spanish speaks to the reader as tu and never names a gender. There is no money anywhere on this
+ * screen, and none of these words may ever name one.
+ *
+ * tests/web/regionhealth.html checks that every row has both languages and that none has a dash.
+ */
+(function (root) {
+  "use strict";
+
+  var ROWS = [
+    ["rh_title", "Region Health", "Salud Regional"],
+    ["rh_sub",
+      "How every region is doing, from staffing and from what the team reports in Slack.",
+      "Cómo va cada región, según el personal y lo que el equipo reporta en Slack."],
+    ["rh_updated", "Updated {date}", "Actualizado {date}"],
+    ["rh_window", "Last {n} days", "Últimos {n} días"],
+    ["rh_sample", "Sample data", "Datos de ejemplo"],
+    ["rh_sample_note",
+      "These are sample numbers. The real ones show here after the first daily scan.",
+      "Estos son números de ejemplo. Los reales se verán aquí después del primer escaneo diario."],
+    ["rh_sample_offline",
+      "The live numbers could not be loaded, so these are sample numbers.",
+      "No se pudieron cargar los números del día, así que estos son números de ejemplo."],
+    ["rh_loading", "Loading Region Health", "Cargando la Salud Regional"],
+    ["rh_empty", "No regions to show yet.", "Todavía no hay regiones para mostrar."],
+    ["rh_summary", "Regions by color", "Regiones por color"],
+    ["rh_regions", "Regions", "Regiones"],
+
+    // The three colors, always written out next to their shape so color is never the only sign.
+    ["rh_green", "Green", "Verde"],
+    ["rh_yellow", "Yellow", "Amarillo"],
+    ["rh_red", "Red", "Rojo"],
+    ["rh_score", "Score", "Puntaje"],
+    ["rh_of_100", "of 100", "de 100"],
+    ["rh_gauge_label", "{region}: score {score} of 100, {color}", "{region}: puntaje {score} de 100, {color}"],
+
+    // The four levers.
+    ["rh_levers", "What sets the color", "Qué define el color"],
+    ["rh_lv_staffing", "Staffing", "Personal"],
+    ["rh_lv_guest", "Guest satisfaction", "Satisfacción de huéspedes"],
+    ["rh_lv_recleans", "Recleans", "Relimpiezas"],
+    ["rh_lv_complaints", "Client complaints", "Quejas de clientes"],
+    ["rh_st_ok", "Fully staffed", "Personal completo"],
+    ["rh_st_tight", "Tight", "Personal justo"],
+    ["rh_st_understaffed", "Understaffed", "Falta personal"],
+    ["rh_st_unknown", "Not reported", "Sin reporte"],
+    ["rh_spots_1", "1 open spot", "1 puesto abierto"],
+    ["rh_spots_n", "{n} open spots", "{n} puestos abiertos"],
+    ["rh_count_0", "None this week", "Cero esta semana"],
+    ["rh_count_n", "{n} this week", "{n} esta semana"],
+    ["rh_pts", "{n} points off", "{n} puntos menos"],
+    ["rh_pts_1", "1 point off", "1 punto menos"],
+    ["rh_pts_0", "No points off", "Sin puntos menos"],
+    ["rh_forced_red", "Understaffed turns the region Red", "La falta de personal pone la región en Rojo"],
+    ["rh_capped", "Tight staffing keeps it out of Green", "Con personal justo no llega a Verde"],
+
+    // What's needed to get to Green, on the same page as the gauges.
+    ["rh_path_title", "What's needed to get to Green", "Qué se necesita para llegar a Verde"],
+    ["rh_path_sub",
+      "Regions that are not Green yet come first, with their next steps. Green regions show what keeps them there.",
+      "Primero van las regiones que aún no están en Verde, con sus próximos pasos. Las que están en Verde muestran cómo seguir así."],
+    ["rh_to_green", "To get to Green", "Para llegar a Verde"],
+    ["rh_keep_green", "To stay Green", "Para seguir en Verde"],
+    ["rh_no_steps", "Nothing listed yet.", "Todavía no hay pasos."],
+
+    // How the colors work.
+    ["rh_legend_title", "How the colors work", "Cómo funcionan los colores"],
+    ["rh_legend_green", "{g} or more. The region is in good shape.", "{g} o más. La región va bien."],
+    ["rh_legend_yellow", "{y} to {g1}. Keep an eye on it and close out what is open.",
+      "De {y} a {g1}. Hay que estar pendiente y cerrar lo que está abierto."],
+    ["rh_legend_red", "Below {y}, or understaffed. The region needs help now.",
+      "Menos de {y}, o falta personal. La región necesita ayuda ahora."],
+    ["rh_legend_start", "Every region starts at 100 for the last {n} days. Each lever takes points away:",
+      "Cada región empieza en 100 por los últimos {n} días. Cada factor resta puntos:"],
+    ["rh_legend_lever", "{per} points for each one, up to {max}", "{per} puntos por cada caso, hasta {max}"],
+    ["rh_legend_tight", "Tight staffing takes {n} points, and the region cannot be Green.",
+      "El personal justo resta {n} puntos, y la región no puede estar en Verde."],
+    ["rh_legend_under", "Understaffed makes the region Red, whatever the rest says.",
+      "La falta de personal pone la región en Rojo, sin importar lo demás."],
+    ["rh_legend_slack",
+      "Every day the office scan reads the team's Slack channels for unhappy guests, recleans and client complaints. Old reports drop off after {n} days.",
+      "Cada día, el escaneo de la oficina revisa los canales de Slack del equipo en busca de huéspedes inconformes, relimpiezas y quejas de clientes. Los reportes viejos salen después de {n} días."]
+  ];
+
+  var strings = root.CCC_I18N && root.CCC_I18N.strings;
+  if (!strings) return;
+  ROWS.forEach(function (r) {
+    strings.en[r[0]] = r[1];
+    strings.es[r[0]] = r[2];
+  });
+  root.CCC_RH_I18N = ROWS; // tests/web/regionhealth.html reads this to check both languages
+})(window);

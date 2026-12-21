@@ -56,10 +56,10 @@
  *     phone at every release. They are kept in the runtime cache after a panel has opened once.
  *   * A push (0.3.7) shows exactly one notice, from data.title and data.body only. A tap opens its chat.
  */
-var CACHE_VERSION = "0.5.4-13";
+var CACHE_VERSION = "0.5.4-14";
 var SHELL_CACHE = "ccc-shell-" + CACHE_VERSION;
 var RUNTIME_CACHE = "ccc-runtime-" + CACHE_VERSION;
-var ASSET_VERSION = "0.5.4-13";
+var ASSET_VERSION = "0.5.4-14";
 var OPEN_RE = /^([do]:[A-Za-z0-9_.]{1,64}|g:[a-z0-9]+(-[a-z0-9]+)*)$/;
 
 var SHELL = [
@@ -204,7 +204,7 @@ self.addEventListener("fetch", function (event) {
       return load(request, url).then(function (res) {
         if (res && res.ok && res.type === "basic" && (/\.(png|jpg|jpeg|svg|webp|ico)$/i.test(url.pathname) ||
           /\/globe\/world\.json$/.test(url.pathname) ||
-          ((/\/vendor\/firebase\//.test(url.pathname) || /\/(status|states|globe|preview|reads|division|supplies)(_i18n)?\.(js|css)$/.test(url.pathname)) &&
+          ((/\/vendor\/firebase\//.test(url.pathname) || /\/(status|states|globe|preview|reads|division|supplies|regionhealth)(_i18n)?\.(js|css)$/.test(url.pathname)) &&
             /[?&]v=/.test(url.search)))) {
           var copy = res.clone();
           caches.open(RUNTIME_CACHE).then(function (cache) { cache.put(request, copy); });
