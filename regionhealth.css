@@ -16,7 +16,7 @@
   }
 }
 
-/* The page is wider on this one screen, so a tablet shows two gauges a row and a desktop three. */
+/* Wider here: two gauges a row on a tablet, three on a desktop. */
 html[data-screen="regionhealth"] .app,
 html[data-screen="regionhealth"] .topbar-inner { max-width: 1120px; }
 
@@ -38,13 +38,13 @@ html[data-screen="regionhealth"] .topbar-inner { max-width: 1120px; }
 .rh-wait { display: grid; gap: 14px; }
 .rh-skel { height: 260px; }
 
-/* ---- The shapes that go with each colour ---- */
+/* ---- Shapes ---- */
 .rh-shape { width: 18px; height: 18px; flex: none; }
 .rh-c-green .rh-shape, .rh-shape.rh-c-green { fill: var(--rh-green); }
 .rh-c-yellow .rh-shape { fill: var(--rh-yellow); }
 .rh-c-red .rh-shape { fill: var(--rh-red); }
 .rh-glyph { fill: none; stroke: var(--rh-glyph); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-/* White on yellow is too faint to read as a mark, so the yellow shape carries a navy one. */
+/* The yellow shape carries a navy mark; white is too faint on it. */
 .rh-c-yellow .rh-glyph, .rh-flag.rh-t-warn .rh-glyph { stroke: #1B175A; }
 
 .rh-badge {
@@ -138,7 +138,7 @@ html[data-screen="regionhealth"] .topbar-inner { max-width: 1120px; }
 .rh-flag.rh-t-warn .rh-shape { fill: var(--rh-yellow); }
 .rh-note { margin: 8px 0 0; color: var(--muted); font-size: 14px; font-style: italic; }
 
-/* ---- What's needed to get to Green, and the legend ---- */
+/* ---- Path to Green, legend ---- */
 .rh-lower { display: grid; gap: 22px; margin-top: 26px; }
 @media (min-width: 1000px) { .rh-lower { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: start; } }
 .rh-path-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
@@ -192,21 +192,15 @@ html[data-screen="regionhealth"] .rh-regions > .rh-h2 { color: #F4F3FB; }
 html[data-screen="regionhealth"] .rh-sub,
 html[data-screen="regionhealth"] .rh-path > .rh-muted,
 html[data-screen="regionhealth"] .rh > .rh-muted { color: #CBC8E6; }
-/* The chips and the cards lift off the dark page with a faint edge of light. */
+/* Chips and cards lift off the dark page. */
 html[data-screen="regionhealth"] .rh-chip { background: rgba(255, 255, 255, 0.07); border-color: rgba(255, 255, 255, 0.16); color: #DCD9F2; }
 html[data-screen="regionhealth"] .rh-chip-sample { background: #3B2837; color: #FFD2BD; border-color: transparent; }
-html[data-screen="regionhealth"] .rh-card,
-html[data-screen="regionhealth"] .rh-sum,
-html[data-screen="regionhealth"] .rh-step,
-html[data-screen="regionhealth"] .rh-legend { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 10px 30px rgba(0, 0, 0, 0.28); }
+html[data-screen="regionhealth"] :is(.rh-card, .rh-sum, .rh-step, .rh-legend) { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 10px 30px rgba(0, 0, 0, 0.28); }
 @media (prefers-color-scheme: dark) {
-  html[data-screen="regionhealth"] .rh-card,
-  html[data-screen="regionhealth"] .rh-sum,
-  html[data-screen="regionhealth"] .rh-step,
-  html[data-screen="regionhealth"] .rh-legend { border-color: rgba(255, 255, 255, 0.12); }
+  html[data-screen="regionhealth"] :is(.rh-card, .rh-sum, .rh-step, .rh-legend) { border-color: rgba(255, 255, 255, 0.12); }
 }
 
-/* The owner's staffing buttons, one segmented row per card (owner only). */
+/* The owner's staffing buttons. */
 .rh-staff-wrap { margin-top: 12px; }
 .rh-staff { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; padding: 3px;
   border-radius: 12px; background: var(--rh-track); border: 1px solid var(--line); }
@@ -216,3 +210,15 @@ html[data-screen="regionhealth"] .rh-legend { box-shadow: 0 1px 2px rgba(0, 0, 0
 .rh-staff-btn:disabled { cursor: default; opacity: 0.7; }
 .rh-staff-btn:focus-visible { outline: 2px solid var(--rh-yellow); outline-offset: 1px; }
 .rh-staff-msg { margin: 4px 0 0; min-height: 18px; font-size: 13px; color: var(--muted); }
+
+/* What happened this week */
+.rh-inc { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 6px; }
+.rh-inc-h { padding: 6px 0; font-weight: 700; cursor: pointer; }
+.rh-inc-list { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 8px; }
+.rh-inc-row { padding: 8px 10px; border-radius: var(--radius-sm); background: var(--rh-track); border-inline-start: 3px solid var(--rh-yellow); font-size: 14px; }
+.rh-inc-row[data-kind="client_complaint"] { border-color: var(--rh-red); }
+.rh-inc-top { margin: 0; display: flex; flex-wrap: wrap; gap: 2px 8px; }
+.rh-inc-kind { font-size: 12px; font-weight: 700; text-transform: uppercase; color: var(--muted); }
+.rh-inc-unit { font-weight: 700; }
+.rh-inc-date { margin-inline-start: auto; color: var(--muted); }
+.rh-inc-sum { margin: 2px 0 0; }

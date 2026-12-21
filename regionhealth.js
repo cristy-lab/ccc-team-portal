@@ -1,6 +1,5 @@
-/* CCC Team Portal "Region Health" screen (December 21, 2026). docs/region-health.md.
- * Every role sees it; no money, ever; backend words are drawn as text; color always comes with its
- * name and shape; no inline styles (CSP style-src 'self'). Falls back to its own sample. */
+/* CCC Team Portal "Region Health" (Dec 21, 2026), docs/region-health.md. Every role; no money; backend
+ * words drawn as text; color always with its name and shape; no inline styles; its own sample. */
 (function (root) {
   "use strict";
 
@@ -10,14 +9,14 @@
   var STAFF = ["ok", "staffed", "tight", "understaffed", "overstaffed", "unknown"];
   var SET_STAFF = ["understaffed", "staffed", "overstaffed"];
   var STALE_MS = 5 * 60 * 1000;
+  var KINDS = ["reclean", "guest_complaint", "client_complaint"];
+  var MON = "JanFebMarAprMayJunJulAugSepOctNovDec";
 
-  /* The scoring numbers, the same as config/region_health_rules.json (tests/test_region_health.py
-     keeps them equal). The legend reads them; the score itself always comes from the data. */
+  /* As config/region_health_rules.json (tests/test_region_health.py). Only the legend reads them. */
   var RULES = { window: 7, green: 80, yellow: 60, tight: 10,
     levers: { guest: [6, 40], recleans: [8, 40], complaints: [10, 40] } };
 
-  /* The built in sample: the scan's answer on its made up fixtures (config/region_health_sample.json).
-     The same rows the backend and the mock fall back to. */
+  /* The built in sample (config/region_health_sample.json), as in the backend and the mock. */
   var SAMPLE = /* SAMPLE START */[
 {"region":"Jacksonville","region_key":"jacksonville","score":86,"color":"green","staffing_status":"ok","open_spots":0,"staffing_note":"","guest_issues":1,"recleans":1,"complaints":0,"lever_staffing":0,"lever_guest":6,"lever_recleans":8,"lever_complaints":0,"path_en":["Stay fully staffed","Close out 1 open reclean and confirm it with a photo inspection","Keep client complaints at zero","Reach out to the guest who was unhappy and log the fix"],"path_es":["Mantén el equipo completo","Cierra 1 relimpieza pendiente y confírmala con una inspección con fotos","Mantén en cero las quejas de clientes","Comunícate con 1 huésped que no quedó conforme y registra la solución"],"updated_at":"2026-12-21T12:00:00Z","window_days":7,"source":"sample"},
 {"region":"St. Augustine","region_key":"st_augustine","score":100,"color":"green","staffing_status":"ok","open_spots":0,"staffing_note":"","guest_issues":0,"recleans":0,"complaints":0,"lever_staffing":0,"lever_guest":0,"lever_recleans":0,"lever_complaints":0,"path_en":["Stay fully staffed","Keep recleans at zero this week","Keep client complaints at zero","Do a final walkthrough before you leave so every guest is happy"],"path_es":["Mantén el equipo completo","Mantén las relimpiezas en cero esta semana","Mantén en cero las quejas de clientes","Haz un recorrido final antes de salir para que cada huésped quede feliz"],"updated_at":"2026-12-21T12:00:00Z","window_days":7,"source":"sample"},
@@ -41,6 +40,24 @@
   function items(v) {
     var list = Array.isArray(v) ? v : str(v, 4000).split("|");
     return list.map(function (s) { return str(s); }).filter(Boolean).slice(0, 8);
+  }
+
+  /* What happened this week: plain text, no link, no $ amount (the backend does it too). */
+  function plain(s, n) {
+    return str(s && typeof s == "object" ? "" : s, 2e3).replace(/<[^<>|]*\|([^<>]*)>/g, "$1").replace(/<[^<>]*>/g, " ")
+      .replace(/[a-z][\w+.-]*:\/\/\S*|\bwww\.\S*|\S*\.(com|net|org|io|co|app|ly|me|us)\b\S*|\$\s*\d[\d,.]*/gi, " ").replace(/\s+/g, " ").trim().slice(0, n);
+  }
+  function incidents(v) {
+    return (Array.isArray(v) ? v : []).map(function (x) {
+      x = x || {};
+      var u = plain(x.unit, 80), s = plain(x.summary, 320);
+      return KINDS.indexOf(x.category) + 1 && u && s ? { kind: x.category, unit: u, date: day(plain(x.date, 20)), text: s } : 0;
+    }).filter(Boolean).slice(0, 12);
+  }
+  /* "2026-12-17" or "Dec 17" both show as "Dec 17". */
+  function day(s) {
+    var m = /^\d{4}-(\d\d)-(\d\d)$/.exec(s);
+    return m && m[1] > 0 && m[1] < 13 ? MON.substr(m[1] * 3 - 3, 3) + " " + +m[2] : s;
   }
 
   function svg(tag, attrs, kids) {
@@ -80,7 +97,8 @@
       path_en: items(r.path_en),
       path_es: items(r.path_es),
       updated: str(r.updated_at, 40),
-      window: num(r.window_days, 1, 90, RULES.window)
+      window: num(r.window_days, 1, 90, RULES.window),
+      inc: incidents(r.incidents)
     };
   }
 
@@ -104,7 +122,7 @@
   /* ---- Loading ---- */
 
   function blank() {
-    return { data: null, busy: false, offline: false, at: 0, token: P.state.token, seq: 0, swept: false };
+    return { data: null, busy: false, offline: false, at: 0, token: P.state.token, seq: 0, swept: false, open: {} };
   }
 
   function unknownAction(res) {
@@ -127,7 +145,7 @@
         P.signOut("signin_again");
         return;
       } else {
-        // The backend has no region_health yet, or the call failed: our own sample, marked as one.
+        // No region_health yet, or the call failed: our own sample, marked as one.
         V.data = clean({ regions: SAMPLE }, true);
         V.offline = !unknownAction(res);
       }
@@ -139,7 +157,7 @@
 
   function colorName(c) { return t("rh_" + c); }
 
-  /* The shape of each color: a circle with a check, a triangle with a mark, an octagon with a cross. */
+  /* Each color's shape: circle and check, triangle and mark, octagon and cross. */
   function shape(color, cls) {
     var body = color === "green" ? svg("circle", { cx: 8, cy: 8, r: 7.5 })
       : color === "yellow" ? svg("path", { d: "M8 1 15.4 14.5H.6z" })
@@ -171,8 +189,7 @@
       if (s % 10 && !major) continue;
       kids.push(svg("path", { d: "M" + pt(s, R - 15) + "L" + pt(s, major ? R - 25 : R - 21), class: major ? "rh-tick rh-tick-major" : "rh-tick" }));
     }
-    // The labels sit outside the arc, so the needle never covers one: the two thresholds above it,
-    // 0 and 100 under its two ends.
+    // Labels sit outside the arc so the needle never covers one.
     [0, d.yellow, d.green, 100].forEach(function (s) {
       var end = s === 0 || s === 100, p = (end ? pt(s, R) : pt(s, R + 17)).split(" ");
       kids.push(svg("text", { x: p[0], y: Number(p[1]) + (end ? 19 : 4), class: "rh-tick-label", "text-anchor": end || s === 50 ? "middle" : s < 50 ? "end" : "start" },
@@ -196,7 +213,7 @@
   function pts(n) { return n === 0 ? t("rh_pts_0") : n === 1 ? t("rh_pts_1") : t("rh_pts", { n: n }); }
   function count(n) { return n === 0 ? t("rh_count_0") : t("rh_count_n", { n: n }); }
 
-  /* One lever: its name, its value, a bar for the points it took and the points in words. */
+  /* One lever: name, value, a bar for the points it took, the points in words. */
   function lever(name, value, taken, tone, of) {
     var fill = Math.max(0, Math.min(100, Math.round(100 * taken / (of || 40))));
     return el("li", { class: "rh-lever rh-t-" + tone }, [
@@ -236,7 +253,23 @@
       el("div", { class: "rh-card-head" }, [el("h3", { class: "rh-name", text: r.region }), badge(r.color)]),
       gauge(r, d),
       levers(r),
+      happened(r),
       staffToggle(r)
+    ]);
+  }
+
+  /* The week's recleans, guest issues and client complaints; nothing when there are none. */
+  function happened(r) {
+    if (!r.inc.length) return null;
+    return el("details", { class: "rh-inc", open: !!V.open[r.key], on: { toggle: function (e) { V.open[r.key] = e.target.open; } } }, [
+      el("summary", { class: "rh-inc-h", text: t("rh_inc_title", { n: r.inc.length }) }),
+      el("ul", { class: "rh-inc-list" }, r.inc.map(function (x) {
+        return el("li", { class: "rh-inc-row", "data-kind": x.kind }, [
+          el("p", { class: "rh-inc-top" }, [el("span", { class: "rh-inc-kind", text: t("rh_k_" + x.kind) }),
+            el("span", { class: "rh-inc-unit", text: x.unit }), x.date ? el("span", { class: "rh-inc-date", text: x.date }) : null]),
+          el("p", { class: "rh-inc-sum", text: x.text })
+        ]);
+      }))
     ]);
   }
 

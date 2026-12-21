@@ -21,7 +21,7 @@
     ["rh_summary", "Regions by color", "Regiones por color"],
     ["rh_regions", "Regions", "Regiones"],
 
-    // The three colors, always written out next to their shape so color is never the only sign.
+    // The colors, always written next to their shape.
     ["rh_green", "Green", "Verde"],
     ["rh_yellow", "Yellow", "Amarillo"],
     ["rh_red", "Red", "Rojo"],
@@ -53,6 +53,10 @@
     ["rh_pts_0", "No points off", "Sin puntos menos"],
     ["rh_forced_red", "Understaffed turns the region Red", "La falta de personal pone la región en Rojo"],
     ["rh_capped", "Tight staffing keeps it out of Green", "Con personal justo no llega a Verde"],
+    ["rh_inc_title", "What happened this week ({n})", "Qué pasó esta semana ({n})"],
+    ["rh_k_reclean", "Reclean", "Relimpieza"],
+    ["rh_k_guest_complaint", "Guest issue", "Problema de huésped"],
+    ["rh_k_client_complaint", "Client complaint", "Queja de cliente"],
 
     // What's needed to get to Green, on the same page as the gauges.
     ["rh_path_title", "What's needed to get to Green", "Qué se necesita para llegar a Verde"],
