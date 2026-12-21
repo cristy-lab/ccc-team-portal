@@ -41,9 +41,9 @@
  *     version, so a cache miss reloads them and does not keep the copy from 0.5.4-8. Cover pictures
  *     are another origin (Open Library, the Internet Archive, Google Books). This worker never
  *     sees them, and it never stores them.
- *     0.5.4-11 looks up a cover again when a saved miss came from the old matcher, a 404, or a
+ *     0.5.4-13 looks up a cover again when a saved miss came from the old matcher, a 404, or a
  *     rate limit. The ?v= on reads.js changes with this version, so a phone that already opened
- *     Daily Reads downloads the new file instead of keeping 0.5.4-10.
+ *     Daily Reads downloads the new file instead of keeping the copy from 0.5.4-10.
  *   * The Division bundle (docs/API.md 21): the Status rule, kept once seen, never in SHELL.
  *   * The Globe bundle (0.4.1), web/globe.js, web/globe.css and web/img/globe/world.json: the same
  *     rule again, and never in SHELL. Home asks for them after it has already drawn.
@@ -56,10 +56,10 @@
  *     phone at every release. They are kept in the runtime cache after a panel has opened once.
  *   * A push (0.3.7) shows exactly one notice, from data.title and data.body only. A tap opens its chat.
  */
-var CACHE_VERSION = "0.5.4-11";
+var CACHE_VERSION = "0.5.4-13";
 var SHELL_CACHE = "ccc-shell-" + CACHE_VERSION;
 var RUNTIME_CACHE = "ccc-runtime-" + CACHE_VERSION;
-var ASSET_VERSION = "0.5.4-11";
+var ASSET_VERSION = "0.5.4-13";
 var OPEN_RE = /^([do]:[A-Za-z0-9_.]{1,64}|g:[a-z0-9]+(-[a-z0-9]+)*)$/;
 
 var SHELL = [
@@ -70,6 +70,8 @@ var SHELL = [
   "i18n.js?v=" + ASSET_VERSION,
   "api.js?v=" + ASSET_VERSION,
   "app.js?v=" + ASSET_VERSION,
+  "views.css?v=" + ASSET_VERSION,
+  "views.js?v=" + ASSET_VERSION,
   "edu_i18n.js?v=" + ASSET_VERSION,
   "edu.js?v=" + ASSET_VERSION,
   "edu.css?v=" + ASSET_VERSION,
