@@ -309,9 +309,46 @@
     } catch (e) { return iso; }
   }
 
-  function hoursWords(n) {
-    if (n === null || n === undefined || n === "") return "";
-    return P.t(Number(n) === 1 ? "ps_hours_one" : "ps_hours", { n: String(n) });
+  /* Durations are shown in minutes, never decimal hours (Cristy, December 21, 2026), so nobody reads
+     0.46 hours as 46 minutes. Display only: line.hours and every pay figure stay exactly as sent. */
+
+  /* Whole minutes between two "YYYY-MM-DDTHH:MM" clock times, or null. */
+  function clockMinutes(a, b) {
+    var ra = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(a || "");
+    var rb = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(b || "");
+    if (!ra || !rb) return null;
+    var ms = Date.UTC(+rb[1], +rb[2] - 1, +rb[3], +rb[4], +rb[5]) - Date.UTC(+ra[1], +ra[2] - 1, +ra[3], +ra[4], +ra[5]);
+    return isNaN(ms) || ms < 0 ? null : Math.round(ms / 60000);
+  }
+
+  /* Whole minutes from hours stored rounded to 2 decimals (no clock times, such as California
+     inspections). The real time is anywhere from 18 seconds under to 18 seconds over the stored
+     value; this is the smallest whole minute that real time could round to, so a value is never
+     overstated: 0.46 gives 27 (really 27 min 25 s), 0.47 gives 28, 0.51 gives 30, 1.75 gives 105.
+     Worked in whole seconds, so no floating point error moves a minute. */
+  function storedHoursMinutes(n) {
+    var hrs = Number(n);
+    if (n === null || n === undefined || n === "" || !isFinite(hrs) || hrs < 0) return null;
+    var centi = Math.round(hrs * 100);
+    if (centi === 0) return 0;
+    var lowest = centi * 36 - 18;
+    return Math.max(1, Math.floor((lowest - 30) / 60) + 1);
+  }
+
+  /* "27 min", "1 h 15 min", "2 h" (the same in English and Spanish). */
+  function minutesWords(min) {
+    if (min === null || min === undefined) return "";
+    var hh = Math.floor(min / 60), mm = min % 60;
+    if (!hh) return P.t("ps_dur_min", { m: String(mm) });
+    return mm ? P.t("ps_dur_hm", { h: String(hh), m: String(mm) }) : P.t("ps_dur_h", { h: String(hh) });
+  }
+
+  /* The duration of a line in words, or "" when it has no hours recorded (as before). */
+  function durationWords(line) {
+    if (line.hours === null || line.hours === undefined || line.hours === "") return "";
+    var min = line.clock_in && line.clock_out ? clockMinutes(line.clock_in, line.clock_out) : null;
+    if (min === null) min = storedHoursMinutes(line.hours);
+    return minutesWords(min);
   }
 
   function serviceWords(code) { return code ? P.t("ps_svc_" + (SERVICES.indexOf(code) !== -1 ? code : "other")) : ""; }
@@ -597,9 +634,10 @@
     if (line.service) meta.push(serviceWords(line.service));
     if (line.crew && line.crew.length > 1) meta.push(t("ps_crew", { names: line.crew.join(", ") }));
     var timeLine = "";
-    if (line.clock_in && line.clock_out) timeLine = t("ps_clock", { in: clockWords(line.clock_in), out: clockWords(line.clock_out) }) + (line.hours !== null && line.hours !== undefined ? ", " + hoursWords(line.hours) : "");
+    var dur = durationWords(line);
+    if (line.clock_in && line.clock_out) timeLine = t("ps_clock", { in: clockWords(line.clock_in), out: clockWords(line.clock_out) }) + (dur ? ", " + dur : "");
     else if (line.clock_in) timeLine = t("ps_clock_open", { in: clockWords(line.clock_in) });
-    else if (line.hours !== null && line.hours !== undefined) timeLine = hoursWords(line.hours);
+    else timeLine = dur;
     var card = h("article", { class: cls }, [
       // "Reviewed by" reads as done (green, a check) even while the line waits for Cristy's final step.
       line.flag ? h("div", { class: "ps-flag ps-flag-" + (line.flag.reviewed ? "check" : line.flag.level) }, [

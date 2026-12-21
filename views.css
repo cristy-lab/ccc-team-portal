@@ -1,0 +1,137 @@
+/* CCC Team Portal: List / Thumbnails view toggle (Cristy, Dec 21, 2026). The switch and the look
+   of each view. Drawn by web/views.js. Colors come from the app's own theme tokens, so light and
+   dark mode both follow the phone. */
+
+.vt {
+  display: flex; justify-content: flex-end; margin: 16px 0 0;
+}
+.vt-btn {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 6px 13px;
+  border: 1px solid var(--line-strong); background: var(--surface); color: var(--text);
+  font: inherit; font-size: 15px; font-weight: 600; line-height: 1.2; cursor: pointer;
+}
+.vt-btn + .vt-btn { border-left: 0; margin-left: -1px; border-left: 1px solid var(--line-strong); }
+.vt-btn:first-child { border-radius: 999px 0 0 999px; }
+.vt-btn:last-child { border-radius: 0 999px 999px 0; }
+.vt-btn svg { width: 18px; height: 18px; flex: none; }
+.vt-btn[aria-pressed="true"] { background: var(--primary-bg); color: var(--primary-text); border-color: var(--primary-bg); }
+.vt-btn[aria-pressed="true"] + .vt-btn { border-left-color: var(--primary-bg); }
+.vt-btn:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; position: relative; z-index: 1; }
+.vt + .tiles, .vt + .edu-list, .vt + .cv-list, .vt + ul.wl-list, .vt + ul.msg-rows,
+.vt + .req-list, .vt + #st-list, .vt + .rd-cards, .vt + ul.dv-cards { margin-top: 10px; }
+.home .vt { margin-top: 18px; }
+@media (max-width: 340px) { .vt-btn { padding: 6px 10px; font-size: 14px; } }
+
+/* ---- Home: the tab menu ---- */
+.tiles.vt-thumbs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.tiles.vt-thumbs .tile {
+  flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 10px;
+  min-height: 0; padding: 14px 12px 14px; position: relative;
+}
+.tiles.vt-thumbs .tile-icon { width: 56px; height: 56px; border-radius: 16px; }
+.tiles.vt-thumbs .tile-body { flex: none; width: 100%; }
+.tiles.vt-thumbs .tile-title { font-size: 16.5px; overflow-wrap: anywhere; }
+.tiles.vt-thumbs .tile-sub { font-size: 13.5px; }
+.tiles.vt-thumbs .tile-end { display: none; }
+@media (min-width: 640px) { .tiles.vt-thumbs { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 960px) { .tiles.vt-thumbs { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+
+/* ---- Trainings ---- */
+.edu-list.vt-thumbs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.edu-list.vt-thumbs .edu-item { display: flex; flex-direction: column; padding: 12px 12px 12px; min-width: 0; }
+.edu-list.vt-thumbs .edu-item::before {
+  content: ""; display: block; height: 64px; border-radius: 12px; margin-bottom: 10px;
+  background: linear-gradient(145deg, var(--peach-tint), var(--blue-tint)) center / cover no-repeat;
+}
+.edu-list.vt-thumbs .edu-item-top { flex-direction: column-reverse; align-items: flex-start; gap: 6px; }
+.edu-list.vt-thumbs .edu-item-title { font-size: 17px; flex: none; overflow-wrap: anywhere; }
+.edu-list.vt-thumbs .edu-item-meta { font-size: 14px; }
+.edu-list.vt-thumbs .edu-item .btn { margin-top: auto; min-height: 46px; width: 100%; }
+.edu-list.vt-thumbs .edu-item .btn { margin-top: 12px; }
+@media (min-width: 720px) { .edu-list.vt-thumbs { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* ---- Core values (cards today: List is the compact view) ---- */
+.cv-list.vt-list { gap: 6px; }
+.cv-list.vt-list .cv-card { padding: 10px 12px 10px 16px; }
+.cv-list.vt-list .cv-head { margin-bottom: 2px; }
+.cv-list.vt-list .cv-name { font-size: 17px; }
+.cv-list.vt-list .cv-body { font-size: 15px; }
+.cv-list.vt-thumbs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.cv-list.vt-thumbs .cv-card { padding: 14px 12px 14px 16px; min-width: 0; }
+.cv-list.vt-thumbs .cv-head { flex-direction: column; gap: 2px; }
+.cv-list.vt-thumbs .cv-name { font-size: 17px; overflow-wrap: anywhere; }
+.cv-list.vt-thumbs .cv-body { font-size: 14.5px; }
+
+/* ---- Daily Reads (cards today: List is the compact view) ---- */
+.rd-cards.vt-list { gap: 4px; }
+.rd-cards.vt-list .rd-card { padding: 9px 40px 9px 14px; gap: 1px; border-radius: 12px; box-shadow: none; }
+.rd-cards.vt-list .rd-card-title { font-size: 1.05rem; }
+.rd-cards.vt-thumbs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.rd-cards.vt-thumbs > li { min-width: 0; display: grid; }
+.rd-cards.vt-thumbs .rd-card { padding: 14px 14px 14px; align-content: start; height: 100%; }
+.rd-cards.vt-thumbs .rd-card::before {
+  content: ""; display: block; height: 56px; border-radius: 10px; margin-bottom: 4px;
+  background: linear-gradient(145deg, var(--blue-tint), var(--peach-tint));
+}
+.rd-cards.vt-thumbs .rd-card-title { font-size: 1.05rem; overflow-wrap: anywhere; }
+.rd-cards.vt-thumbs .rd-card-go { display: none; }
+@media (min-width: 720px) { .rd-cards.vt-thumbs { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* ---- Messages ---- */
+ul.msg-rows.vt-thumbs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+ul.msg-rows.vt-thumbs > li { min-width: 0; display: grid; }
+ul.msg-rows.vt-thumbs .msg-row {
+  flex-direction: column; align-items: flex-start; gap: 6px; height: 100%; padding: 14px 12px;
+}
+ul.msg-rows.vt-thumbs .msg-row-main { width: 100%; flex: none; }
+ul.msg-rows.vt-thumbs .msg-row-title { overflow-wrap: anywhere; }
+ul.msg-rows.vt-thumbs .msg-row-end { justify-items: start; display: flex; align-items: center; gap: 8px; }
+@media (min-width: 720px) { ul.msg-rows.vt-thumbs { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* ---- My requests ---- */
+.req-list.vt-thumbs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.req-list.vt-thumbs .req { padding: 12px; min-width: 0; }
+.req-list.vt-thumbs .req-top { flex-direction: column-reverse; align-items: flex-start; gap: 6px; }
+.req-list.vt-thumbs .req-cat { overflow-wrap: anywhere; }
+.req-list.vt-thumbs .req-details { font-size: 14.5px; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* ---- W2 and 1099 ---- */
+ul.st-people.vt-list { gap: 4px; }
+ul.st-people.vt-thumbs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+ul.st-people.vt-thumbs .st-person { flex-direction: column; flex-wrap: nowrap; align-items: stretch; min-width: 0; padding: 12px 10px; }
+ul.st-people.vt-thumbs .st-who, ul.st-people.vt-thumbs .st-controls { flex: 1 1 100%; max-width: 100%; min-width: 0; }
+ul.st-people.vt-thumbs .st-switch-wrap { max-width: 100%; flex-wrap: wrap; }
+@media (min-width: 720px) { ul.st-people.vt-thumbs { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* ---- Divisions review (cards today: List is the compact view) ---- */
+ul.dv-cards.vt-list { gap: 6px; }
+ul.dv-cards.vt-thumbs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+ul.dv-cards.vt-thumbs > li { min-width: 0; }
+ul.dv-cards.vt-thumbs > li { padding: 12px 10px; }
+ul.dv-cards.vt-thumbs .chip { white-space: normal; max-width: 100%; }
+ul.dv-cards.vt-thumbs .dv-sum { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+ul.dv-cards.vt-thumbs .btn.dv-small { flex-basis: 100%; min-width: 0; padding: 0 8px; }
+
+/* ---- Team wall feed ---- */
+.wl.wl-list ul.wl-list.vt-thumbs { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin-top: 10px; }
+.wl.wl-list ul.wl-list.vt-thumbs > .wl-card {
+  position: relative; aspect-ratio: 1 / 1; overflow: hidden; min-width: 0; cursor: pointer;
+  border-radius: 8px; border: 1px solid var(--line); background: var(--surface); padding: 0;
+  display: flex; flex-direction: column;
+}
+.wl.wl-list ul.wl-list.vt-thumbs .wl-head,
+.wl.wl-list ul.wl-list.vt-thumbs .wl-reacts,
+.wl.wl-list ul.wl-list.vt-thumbs .wl-talk,
+.wl.wl-list ul.wl-list.vt-thumbs .wl-time,
+.wl.wl-list ul.wl-list.vt-thumbs .wl-admin,
+.wl.wl-list ul.wl-list.vt-thumbs .wl-tr { display: none; }
+.wl.wl-list ul.wl-list.vt-thumbs .wl-haspic .wl-cap { display: none; }
+.wl.wl-list ul.wl-list.vt-thumbs .wl-shot {
+  width: 100%; margin: 0; height: 100%; flex: 1; min-height: 0; border-radius: 0;
+}
+.wl.wl-list ul.wl-list.vt-thumbs .wl-shot img,
+.wl.wl-list ul.wl-list.vt-thumbs .wl-media { width: 100%; height: 100%; object-fit: cover; }
+.wl.wl-list ul.wl-list.vt-thumbs .wl-note { background: none; border: 0; box-shadow: none; padding: 0; }
+.wl.wl-list ul.wl-list.vt-thumbs .wl-note .wl-cap { margin: 0; padding: 8px; height: 100%; overflow: hidden; background: var(--navy); color: #fff; }
+.wl.wl-list ul.wl-list.vt-thumbs .wl-note .wl-text { font-size: 13px; line-height: 1.3; color: #fff; overflow-wrap: anywhere; }
+.wl.wl-list ul.wl-list.vt-thumbs .wl-note .wl-tag { color: var(--lblue); }

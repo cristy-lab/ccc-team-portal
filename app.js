@@ -544,6 +544,10 @@
     arrowRight: [["path", { d: "M5 12h14M13 6l6 6-6 6" }]],
     cap: [["path", { d: "M22 10L12 5 2 10l10 5 10-5z" }], ["path", { d: "M6 12v5c3 2.7 9 2.7 12 0v-5M22 10v6" }]],
     chat: [["path", { d: "M21 11.5a8.4 8.4 0 0 1-12.6 7.3L3 21l2.2-5.4A8.4 8.4 0 1 1 21 11.5z" }]],
+    // Dec 21, 2026: the Team wall tile had the same speech bubble as Messages. Cristy: "For the Team
+    // wall, can you use a different icon instead of the same one for Messages". A photo frame, for the
+    // pictures and moments the team shares on the wall.
+    wall: [["rect", { x: 3, y: 3, width: 18, height: 18, rx: 2 }], ["circle", { cx: 9, cy: 9, r: 2 }], ["path", { d: "M21 15l-3.1-3.1a2 2 0 0 0-2.8 0L6 21" }]],
     // 0.4.5: a cut gem for Core values, which is the company mark and the app's own motif.
     team: [["circle", { cx: 9, cy: 8, r: 4 }], ["path", { d: "M2 21a7 7 0 0 1 14 0M16 4a4 4 0 0 1 0 8M22 21a7 7 0 0 0-4-6.3" }]],
     book: [["path", { d: "M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z" }], ["path", { d: "M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z" }]],
@@ -1690,7 +1694,7 @@
       tile({ route: "states", icon: "pin", tone: "ti-lblue", title: t("tile_states_title"), sub: t("tile_states_sub") }),
       // The team wall (0.5.0): only when the backend says this person has it, the same rule as
       // Messages below. The switch starts off, so until it is turned on nobody sees this tile.
-      dash.wall && dash.wall.enabled === true ? tile({ route: "wall", icon: "chat", tone: "ti-peach",
+      dash.wall && dash.wall.enabled === true ? tile({ route: "wall", icon: "wall", tone: "ti-peach",
         title: t("tile_wall_title"), sub: t("tile_wall_sub") }) : null,
       // Messages (0.3.6): only when the backend says this person has it.
       msg && msg.enabled === true ? tile({ route: "messages", icon: "chat", tone: "ti-lblue", title: t("tile_msg_title"),
