@@ -490,7 +490,7 @@ test("the page cache version matches, and cover hosts stay inside the content se
   var cfg = fs.readFileSync(path.join(rootDir, "config.js"), "utf8");
   var reads = fs.readFileSync(path.join(rootDir, "reads.js"), "utf8");
   var version = /var CACHE_VERSION = "([^"]+)"/.exec(sw)[1];
-  assert.equal(version, "0.5.4-17");
+  assert.equal(version, "0.5.4-18");
   assert.ok(sw.indexOf('var ASSET_VERSION = "' + version + '"') >= 0);
   assert.ok(html.indexOf("app.js?v=" + version) >= 0);
   assert.ok(cfg.indexOf('APP_VERSION: "' + version + '"') >= 0);

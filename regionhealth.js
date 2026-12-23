@@ -10,7 +10,7 @@
   var SET_STAFF = ["understaffed", "staffed", "overstaffed"];
   var STALE_MS = 5 * 60 * 1000;
   var KINDS = ["reclean", "guest_complaint", "client_complaint"];
-  var MON = "JanFebMarAprMayJunJulAugSepOctNovDec";
+  var MON = "JanFebMarAprMayJunJulAugSepOctNovDec", MES = "enefebmarabrmayjunjulagosepoctnovdic";
 
   /* As config/region_health_rules.json (tests/test_region_health.py). Only the legend reads them. */
   var RULES = { window: 7, green: 80, yellow: 60, tight: 10,
@@ -76,13 +76,16 @@
     return (Array.isArray(v) ? v : []).map(function (x) {
       x = x || {};
       var u = plain(x.unit, 80), s = plain(x.summary, 320);
-      return KINDS.indexOf(x.category) + 1 && u && s ? { kind: x.category, unit: u, date: day(plain(x.date, 20)), text: s } : 0;
+      return KINDS.indexOf(x.category) + 1 && u && s ? { kind: x.category, unit: u, date: plain(x.date, 20), text: s, es: plain(x.summary_es, 480) } : 0;
     }).filter(Boolean).slice(0, 12);
   }
-  /* "2026-12-17" or "Dec 17" both show as "Dec 17". */
+  /* "2026-12-17" or "Dec 17" both show as "Dec 17", "17 dic" in Spanish. */
   function day(s) {
     var m = /^\d{4}-(\d\d)-(\d\d)$/.exec(s);
-    return m && m[1] > 0 && m[1] < 13 ? MON.substr(m[1] * 3 - 3, 3) + " " + +m[2] : s;
+    if (m && m[1] > 0 && m[1] < 13) s = MON.substr(m[1] * 3 - 3, 3) + " " + +m[2];
+    m = lang() === "es" && /^([A-Z][a-z]{2}) (\d\d?)$/.exec(s);
+    var i = m ? MON.indexOf(m[1]) : -1;
+    return i < 0 ? s : +m[2] + " " + MES.substr(i, 3);
   }
 
   function svg(tag, attrs, kids) {
@@ -312,8 +315,8 @@
       el("ul", { class: "rh-inc-list" }, r.inc.map(function (x) {
         return el("li", { class: "rh-inc-row", "data-kind": x.kind }, [
           el("p", { class: "rh-inc-top" }, [el("span", { class: "rh-inc-kind", text: t("rh_k_" + x.kind) }),
-            el("span", { class: "rh-inc-unit", text: x.unit }), x.date ? el("span", { class: "rh-inc-date", text: x.date }) : null]),
-          el("p", { class: "rh-inc-sum", text: x.text })
+            el("span", { class: "rh-inc-unit", text: x.unit }), x.date ? el("span", { class: "rh-inc-date", text: day(x.date) }) : null]),
+          el("p", { class: "rh-inc-sum", text: lang() === "es" && x.es || x.text })
         ]);
       }))
     ]);
