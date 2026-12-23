@@ -16,6 +16,10 @@
  *     try. A changed copy of this file cannot open pay.
  *   * The screen closes when the pass runs out: a timer set to the backend's expires_at puts the lock
  *     back, even if the person never touches the phone again.
+ *   * The owner has no pay lock (Cristy, December 23, 2026): when pay_status says passcode_required is
+ *     false the screen opens at once, with no pass and no timer. That only picks the screen. Every pay
+ *     call is still decided by the backend from the sign in token, so a changed copy of this file, or
+ *     of that answer, gets PAY_LOCKED and the passcode screen.
  *   * pay_unlock and pay_passcode_set are never retried by web/api.js (they are not in
  *     RETRY_ACTIONS), because a retry would count as a second wrong try.
  *   * Every word comes from pay_i18n.js. There are no strings in this file.
@@ -35,6 +39,7 @@
       f: { a: "", b: "", c: "" },
       pass: "",            // the pay pass, memory only
       exp: 0,              // when the pay pass runs out, ms
+      noLock: false,       // the backend said this person has no pay lock (the owner)
       lockedUntil: 0,      // too many wrong tries: no tries before this, ms
       checked: false
     };
@@ -50,7 +55,7 @@
   /* One timer, for whichever comes next: the pass running out, or the wrong try lock ending. */
   function arm() {
     stopTimer();
-    var at = V.step === "open" ? V.exp : V.lockedUntil > now() ? V.lockedUntil : 0;
+    var at = V.step === "open" ? (V.noLock ? 0 : V.exp) : V.lockedUntil > now() ? V.lockedUntil : 0;
     if (!at) return;
     timer = root.setTimeout(function () {
       timer = 0;
@@ -93,7 +98,7 @@
     if (reason === "PAY_OFF") { V.step = "off"; V.msg = null; return true; }
     if (reason === "PHONE_NOT_TRUSTED") { V.step = "untrusted"; V.msg = null; return true; }
     if (reason === "NO_PASSCODE") { V.step = "set"; V.msg = null; return true; }
-    if (reason === "PAY_LOCKED") { V.pass = ""; V.exp = 0; V.step = "unlock"; V.msg = { key: "pay_relocked", kind: "info" }; return true; }
+    if (reason === "PAY_LOCKED") { V.noLock = false; V.pass = ""; V.exp = 0; V.step = "unlock"; V.msg = { key: "pay_relocked", kind: "info" }; return true; }
     if (code === "RATE_LIMITED" && reason === "PASSCODE_TRIES") {
       V.lockedUntil = now() + (Number(e.retry_after_s) || 900) * 1000;
       V.msg = null;
@@ -120,6 +125,7 @@
       if (res.ok === true) {
         V.msg = null;
         if (!res.trusted_phone) V.step = "untrusted";
+        else if (res.passcode_required === false) { V.noLock = true; V.step = "open"; }
         else if (!res.has_passcode) V.step = "set";
         else {
           V.step = "unlock";
@@ -247,9 +253,11 @@
 
   function blankStatements() {
     return {
-      loading: true, error: null, stmt: null, review: null, role: "", tab: "mine", period: 0,
-      form: null,          // { line, values, err, field, busy } while a correction is being entered
-      reject: null,        // { id, final, text, err } while a "not approved" reason is being written
+      loading: true, at: 0, error: null, stmt: null, review: null, role: "", tab: "mine", period: 0,
+      form: null,          // { line, values, err, field, busy, reply } while a correction is being entered
+      box: null,           // { id, mode, text, err } while a note is being written: return, reply or reject
+      notes: {},           // correction_id -> Cristy's note for Claude, while she types it
+      pick: "",            // the pay period chosen in Team review or Final approval
       note: null,          // { key, kind } after an action
       acting: "",          // the correction id an approve or reject is on its way for
       openPeople: {}       // person_id -> true while that cleaner's full statement is open in Team review
@@ -354,6 +362,7 @@
   function serviceWords(code) { return code ? P.t("ps_svc_" + (SERVICES.indexOf(code) !== -1 ? code : "other")) : ""; }
 
   function fieldValueWords(field, v) {
+    if (field === "amount_cents") return money(v === "" || isNaN(Number(v)) ? null : Number(v));
     if (v === null || v === undefined || v === "") return P.t("ps_not_recorded");
     if (field === "local_date") return dayWords(v, true);
     if (field === "service") return serviceWords(v);
@@ -364,7 +373,8 @@
   /* ---- calls ---- */
 
   function payCall(action, fields) {
-    var body = { token: P.state.token, pay_pass: V.pass };
+    var body = { token: P.state.token };
+    if (!V.noLock) body.pay_pass = V.pass;
     for (var k in (fields || {})) body[k] = fields[k];
     return P.api(action, body);
   }
@@ -386,10 +396,12 @@
     if (!V || !V.s || V.step !== "open") return;
     var s = V.s;
     s.loading = true;
+    s.at = now();
     var wantReview = s.role !== "cleaner";
+    var pick = s.pick || (s.review && s.review.period ? s.review.period.period_id : "");
     Promise.all([
       payCall("pay_statement"),
-      wantReview ? payCall("pay_review", s.review && s.review.period ? { period_id: s.review.period.period_id } : {}) : Promise.resolve(null)
+      wantReview ? payCall("pay_review", pick ? { period_id: pick } : {}) : Promise.resolve(null)
     ]).then(function (out) {
       if (!V || V.s !== s) return;
       var st = out[0], rv = out[1];
@@ -418,7 +430,7 @@
     var e = (res && res.error) || {};
     var known = ["PAY_NOT_EDITABLE", "FIELD_NOT_ALLOWED", "NO_CHANGE", "DATE_PERIOD", "SERVICE_LIST", "TIME_FORMAT",
       "CLOCK_IN_DATE", "CLOCK_ORDER", "SHIFT_LONG", "TEXT", "REASON", "NOT_YOURS", "NOT_RED", "OPEN_CORRECTION",
-      "WRONG_ORDER", "CLOSED", "NOT_FOUND", "NOT_OWNER"];
+      "WRONG_ORDER", "CLOSED", "NOT_FOUND", "NOT_OWNER", "SUPERVISOR_ONLY", "NOTE", "CLIENT_PAY", "CHANGED", "NO_SUPERVISOR"];
     if (known.indexOf(e.reason) !== -1) return "ps_err_" + e.reason;
     return e.code === "NETWORK" ? "pay_err_network" : "pay_err_server";
   }
@@ -427,13 +439,18 @@
 
   function isTimed(line) { return !!line.clock_in || !!line.clock_out || (line.hours !== null && line.hours !== undefined); }
 
-  function openForm(line) {
+  /* reply: the note already typed, when a supervisor also fixes the facts while answering Cristy. The
+     form then starts from what the correction already says. */
+  function openForm(line, reply) {
+    var at = { local_date: line.date, property: line.property, service: line.service, crew_names: (line.crew || []).join(", "),
+      clock_in: line.clock_in, clock_out: line.clock_out };
+    var isReply = reply !== undefined;
+    if (isReply) line.correction.changes.forEach(function (ch) { if (ch.field in at) at[ch.field] = ch.new; });
     V.s.form = {
-      line: line, err: null, field: "", busy: false,
+      line: line, err: null, field: "", busy: false, reply: isReply, at: at,
       values: {
-        local_date: line.date || "", property: line.property || "", service: line.service || "",
-        crew_names: (line.crew || []).join(", "),
-        clock_in: (line.clock_in || "").slice(11), clock_out: (line.clock_out || "").slice(11), reason: ""
+        local_date: at.local_date || "", property: at.property || "", service: at.service || "", crew_names: at.crew_names,
+        clock_in: (at.clock_in || "").slice(11), clock_out: (at.clock_out || "").slice(11), reason: reply || ""
       }
     };
     V.s.note = null;
@@ -443,17 +460,17 @@
 
   /* Only the values that differ from the line are sent, so an untouched field is never a change. */
   function formChanges(f) {
-    var line = f.line, v = f.values, out = {};
-    var day = v.local_date || line.date;
-    if (v.local_date && v.local_date !== line.date) out.local_date = v.local_date;
-    if (v.property.trim() !== (line.property || "")) out.property = v.property.trim();
-    if (v.service && v.service !== line.service) out.service = v.service;
-    if (v.crew_names.trim() !== (line.crew || []).join(", ")) out.crew_names = v.crew_names.trim();
-    if (isTimed(line)) {
+    var at = f.at, v = f.values, out = {};
+    var day = v.local_date || at.local_date;
+    if (v.local_date && v.local_date !== at.local_date) out.local_date = v.local_date;
+    if (v.property.trim() !== (at.property || "")) out.property = v.property.trim();
+    if (v.service && v.service !== at.service) out.service = v.service;
+    if (v.crew_names.trim() !== at.crew_names) out.crew_names = v.crew_names.trim();
+    if (isTimed(f.line)) {
       var cin = v.clock_in ? day + "T" + v.clock_in : "";
       var cout = v.clock_out ? day + "T" + v.clock_out : "";
-      if (cin !== (line.clock_in || "") && cin) out.clock_in = cin;
-      if (cout !== (line.clock_out || "") && cout) out.clock_out = cout;
+      if (cin !== (at.clock_in || "") && cin) out.clock_in = cin;
+      if (cout !== (at.clock_out || "") && cout) out.clock_out = cout;
     }
     return out;
   }
@@ -465,17 +482,21 @@
     // Cristy, Dec 19, 2026: when the facts are already right, the note alone can be sent (a reason
     // only correction, for example a supervisor explaining the right rate). Only an empty form with
     // no note is still refused.
-    if (!Object.keys(changes).length && f.values.reason.trim().length < 5) { f.err = "ps_err_NO_CHANGE"; f.field = "reason"; P.render(); return; }
-    if (f.values.reason.trim().length < 5) { f.err = "ps_err_REASON"; f.field = "reason"; P.render(); return; }
+    if (!f.reply && !Object.keys(changes).length && f.values.reason.trim().length < 5) { f.err = "ps_err_NO_CHANGE"; f.field = "reason"; P.render(); return; }
+    if (f.values.reason.trim().length < (f.reply ? 2 : 5)) { f.err = f.reply ? "ps_err_NOTE" : "ps_err_REASON"; f.field = "reason"; P.render(); return; }
     f.busy = true;
     f.err = null;
     P.render();
-    payCall("pay_correction_propose", { line_id: f.line.line_id, changes: changes, reason: f.values.reason.trim() }).then(function (res) {
+    var body = { changes: changes, reason: f.values.reason.trim() };
+    if (f.reply) body.correction_id = f.line.correction.correction_id;
+    else body.line_id = f.line.line_id;
+    payCall(f.reply ? "pay_correction_reply" : "pay_correction_propose", body).then(function (res) {
       if (!V || !V.s || V.s.form !== f) return;
       f.busy = false;
       if (res.ok === true) {
         V.s.form = null;
-        V.s.note = { key: "ps_sent", kind: "info" };
+        V.s.box = null;
+        V.s.note = { key: V.s.role === "owner" ? "ps_sent_owner" : "ps_sent", kind: "info" };
         load();
       } else if (!lockFailure(res)) {
         f.err = errKey(res);
@@ -487,7 +508,6 @@
 
   function formView() {
     var h = P.h, t = P.t, f = V.s.form, line = f.line, v = f.values;
-    var mine = V.s.stmt && V.s.stmt.me && line.person_id === undefined;
     var timed = isTimed(line);
     var input = function (name, type, label, extra) {
       var id = "ps-f-" + name;
@@ -515,9 +535,10 @@
     var range = per ? { min: per.start, max: per.end } : (V.s.review && V.s.review.period ? { min: V.s.review.period.start, max: V.s.review.period.end } : {});
     return [
       h("div", { class: "ps-form", role: "form", "aria-labelledby": "ps-form-head" }, [
-        h("h2", { id: "ps-form-head", class: "pay-head", tabindex: "-1", text: t(mine ? "ps_wrong" : "ps_edit") }),
+        h("h2", { id: "ps-form-head", class: "pay-head", tabindex: "-1", text: t(f.reply ? "ps_reply_label" : "ps_edit") }),
         h("p", { class: "pay-body", text: t("ps_form_lead") }),
         lineCard(line, { compact: true }),
+        f.reply ? thread(line.correction) : null,
         h("div", { class: "ps-paynote" }, [P.icon("lock"), h("p", { text: t("ps_f_pay_note") })]),
         input("local_date", "date", t("ps_f_date"), { min: range.min, max: range.max }),
         input("property", "text", t("ps_f_property"), { maxlength: "80", autocomplete: "off" }),
@@ -529,7 +550,7 @@
         ]) : null,
         timed ? h("p", { class: "pay-note", text: t("ps_f_shift_note") }) : null,
         h("label", { class: "ps-field", for: "ps-f-reason" }, [
-          h("span", { class: "ps-label", text: t("ps_f_reason") }),
+          h("span", { class: "ps-label", text: t(f.reply ? "ps_reply_label" : "ps_f_reason") }),
           h("textarea", {
             id: "ps-f-reason", class: "textarea ps-reason", maxlength: "500", disabled: f.busy, value: v.reason,
             "aria-invalid": f.field === "reason" ? "true" : null,
@@ -545,78 +566,126 @@
     ];
   }
 
-  /* ---- approvals ---- */
+  /* ---- between the supervisor and Cristy (December 23, 2026) ---- */
 
-  function decide(c, final, decision, reason) {
+  var DONE = { approve: "ps_final_msg", "return": "ps_returned_msg", reply: "ps_sent", sup: "ps_sent", reject: "ps_rejected_msg" };
+
+  /* what: approve, return (Cristy), reply (the supervisor), sup or reject (the supervisor, on a
+     correction a cleaner entered before December 23, 2026). */
+  function decide(c, what, note) {
     if (V.s.acting) return;
     V.s.acting = c.correction_id;
     V.s.note = null;
     P.render();
-    var body = { correction_id: c.correction_id, decision: decision };
-    if (reason) body.reason = reason;
-    payCall(final ? "pay_correction_final" : "pay_correction_approve", body).then(function (res) {
+    var body = { correction_id: c.correction_id };
+    if (note) body.reason = note;
+    var action = "pay_correction_final";
+    if (what === "reply") action = "pay_correction_reply";
+    else if (what === "sup" || what === "reject") { action = "pay_correction_approve"; body.decision = what === "sup" ? "approve" : "reject"; }
+    else { body.decision = what; body.seen_status = c.status; }
+    payCall(action, body).then(function (res) {
       if (!V || !V.s) return;
       V.s.acting = "";
       if (res.ok === true) {
-        V.s.reject = null;
-        V.s.note = { key: decision === "reject" ? "ps_rejected_msg" : final ? "ps_final_msg" : "ps_approved_msg", kind: "info" };
+        V.s.box = null;
+        delete V.s.notes[c.correction_id];
+        V.s.note = { key: DONE[what], kind: "info" };
         load();
       } else if (!lockFailure(res)) {
-        if (V.s.reject) V.s.reject.err = errKey(res);
+        if (V.s.box) V.s.box.err = errKey(res);
         else V.s.note = { key: errKey(res), kind: "error" };
+        if (res.error && res.error.reason === "CHANGED") load();
       }
       P.render();
     });
   }
 
-  function rejectBox(c, final) {
-    var h = P.h, t = P.t, r = V.s.reject;
-    return h("div", { class: "ps-reject" }, [
-      h("label", { class: "ps-field", for: "ps-reject-" + c.correction_id }, [
-        h("span", { class: "ps-label", text: t("ps_reject_reason") }),
-        h("textarea", {
-          id: "ps-reject-" + c.correction_id, class: "textarea ps-reason", maxlength: "500", value: r.text,
-          on: { input: function (e) { r.text = String(e.target.value || ""); } }
-        })
-      ]),
-      r.err ? h("div", { role: "alert" }, P.msgBox("error", "alert", t(r.err))) : null,
-      h("div", { class: "ps-decide" }, [
-        button(t("ps_reject_send"), function () {
-          if (r.text.trim().length < 5) { r.err = "ps_err_REASON"; P.render(); return; }
-          decide(c, final, "reject", r.text.trim());
-        }),
-        button(t("pay_cancel"), function () { V.s.reject = null; P.render(); }, true)
-      ])
+  function noteField(id, label, value, onInput, help) {
+    var h = P.h;
+    return h("label", { class: "ps-field ps-notefield", for: id }, [
+      h("span", { class: "ps-label", text: label }),
+      help ? h("span", { class: "ps-corr-meta", text: help }) : null,
+      h("textarea", {
+        id: id, class: "textarea ps-reason", maxlength: "500", value: value, disabled: !!V.s.acting,
+        on: { input: function (e) { onInput(String(e.target.value || "")); } }
+      })
     ]);
   }
 
-  function correctionBox(c, opts) {
-    var h = P.h, t = P.t, L = lang();
-    opts = opts || {};
-    var cls = c.status === "owner_approved" ? "ps-corr ps-corr-ok" : c.status === "rejected" ? "ps-corr ps-corr-no" : "ps-corr";
-    var out = h("div", { class: cls }, [
-      h("p", { class: "ps-corr-status" }, [P.icon(c.status === "rejected" ? "close" : c.status === "owner_approved" ? "check" : "clock"),
-        h("strong", { text: c.words[L] })]),
-      h("ul", { class: "ps-changes" }, (c.changes || []).map(function (ch) {
-        return h("li", null, [
-          h("span", { class: "ps-change-field", text: t("ps_field_" + ch.field) }),
-          h("span", { text: t("ps_change", { old: fieldValueWords(ch.field, ch.old), new: fieldValueWords(ch.field, ch.new) }) })
-        ]);
-      })),
-      c.reason ? h("p", { class: "ps-corr-meta", text: t("ps_rev_reason", { reason: c.reason }) }) : null,
-      c.entered_by ? h("p", { class: "ps-corr-meta", text: t("ps_rev_entered", { name: c.entered_by.name, date: momentWords(c.entered_by.at) }) }) : null,
-      c.supervisor_approval ? h("p", { class: "ps-corr-meta", text: t("ps_rev_sup", { name: c.supervisor_approval.name, date: momentWords(c.supervisor_approval.at) }) }) : null,
-      c.rejection ? h("p", { class: "ps-corr-meta", text: t("ps_rev_rejected", { name: c.rejection.name, reason: c.rejection.reason || "" }) }) : null
+  function openBox(c, mode) { V.s.box = { id: c.correction_id, mode: mode, text: "", err: null }; P.render(); }
+
+  /* One note being written on one line: Cristy's note back, the supervisor's reply, or a no. */
+  function noteBox(c, line) {
+    var h = P.h, t = P.t, b = V.s.box;
+    var min = b.mode === "reject" ? 5 : 2;
+    return h("div", { class: "ps-reject" }, [
+      noteField("ps-box-" + c.correction_id, t("ps_" + b.mode + "_label"), b.text, function (v) { b.text = v; }),
+      b.err ? h("div", { role: "alert" }, P.msgBox("error", "alert", t(b.err))) : null,
+      h("div", { class: "ps-decide" }, [
+        button(t(b.mode === "reply" ? "ps_send" : "ps_note_send"), function () {
+          if (b.text.trim().length < min) { b.err = min === 5 ? "ps_err_REASON" : "ps_err_NOTE"; P.render(); return; }
+          b.err = null;
+          decide(c, b.mode, b.text.trim());
+        }),
+        button(t("pay_cancel"), function () { V.s.box = null; P.render(); }, true)
+      ]),
+      b.mode === "reply" ? h("button", { type: "button", class: "link-btn pay-link", on: { click: function () { openForm(line, b.text); } } }, t("ps_reply_facts")) : null
     ]);
-    if (opts.approve) {
-      var final = c.status === "supervisor_approved";
-      if (V.s.reject && V.s.reject.id === c.correction_id) out.appendChild(rejectBox(c, final));
-      else out.appendChild(h("div", { class: "ps-decide" }, [
-        button(t(final ? "ps_final_approve" : "ps_approve"), function () { decide(c, final, "approve"); }),
-        button(t("ps_reject"), function () { V.s.reject = { id: c.correction_id, text: "", err: null }; P.render(); }, true)
-      ]));
-      if (V.s.acting === c.correction_id) out.setAttribute("aria-busy", "true");
+  }
+
+  function changeList(changes) {
+    var h = P.h, t = P.t;
+    return h("ul", { class: "ps-changes" }, (changes || []).map(function (ch) {
+      return h("li", null, [
+        h("span", { class: "ps-change-field", text: t("ps_field_" + ch.field) }),
+        h("span", { text: t("ps_change", { old: fieldValueWords(ch.field, ch.old), new: fieldValueWords(ch.field, ch.new) }) })
+      ]);
+    }));
+  }
+
+  /* Every note on the line, oldest first, the same for the supervisor and Cristy. */
+  var KINDS = ["sent", "approved", "returned", "replied", "final", "question"];
+  function thread(c) {
+    var h = P.h, t = P.t, L = lang();
+    if (!c.thread || !c.thread.length) return null;
+    return h("ol", { class: "ps-thread", "aria-label": t("ps_thread") }, c.thread.map(function (n) {
+      var kind = KINDS.indexOf(n.kind) !== -1 ? n.kind : "sent";
+      return h("li", { class: "ps-note ps-note-" + kind }, [
+        h("p", { class: "ps-corr-meta", text: t("ps_th_" + kind) + " · " + n.name + ", " + momentWords(n.at) }),
+        h("p", { class: "ps-note-text", text: n.note[L] || n.note.en })
+      ]);
+    }));
+  }
+
+  function correctionBox(c, line, act) {
+    var h = P.h, t = P.t, L = lang();
+    var closed = c.status === "owner_approved" ? "check" : c.status === "rejected" ? "close" : "";
+    var cls = "ps-corr" + (closed === "check" ? " ps-corr-ok" : closed ? " ps-corr-no" : c.status === "returned" || c.status === "needs_clarification" ? " ps-corr-back" : "");
+    var talk = thread(c);
+    var out = h("div", { class: cls }, [
+      h("p", { class: "ps-corr-status" }, [P.icon(closed || "clock"), h("strong", { text: c.words[L] })]),
+      changeList(c.changes),
+      talk,
+      !talk && c.reason ? h("p", { class: "ps-corr-meta", text: t("ps_rev_reason", { reason: c.reason }) }) : null,
+      !talk && c.entered_by ? h("p", { class: "ps-corr-meta", text: t("ps_rev_entered", { name: c.entered_by.name, date: momentWords(c.entered_by.at) }) }) : null,
+      !talk && c.supervisor_approval ? h("p", { class: "ps-corr-meta", text: t("ps_rev_sup", { name: c.supervisor_approval.name, date: momentWords(c.supervisor_approval.at) }) }) : null,
+      c.rejection ? h("p", { class: "ps-corr-meta", text: t(c.rejection.reason ? "ps_rev_rejected" : "ps_rev_rejected_by", { name: c.rejection.name, reason: c.rejection.reason }) }) : null,
+      c.fix && c.fix.changes.length ? h("div", { class: "ps-fix" }, [h("strong", { text: t("ps_fix") }), changeList(c.fix.changes)]) : null,
+      c.fix && c.fix.note && c.fix.note[L] ? h("p", { class: "ps-corr-meta", text: c.fix.note[L] }) : null
+    ]);
+    if (!act) return out;
+    if (V.s.acting === c.correction_id) out.setAttribute("aria-busy", "true");
+    if (V.s.box && V.s.box.id === c.correction_id) { out.appendChild(noteBox(c, line)); return out; }
+    var id = c.correction_id, btns = [];
+    if (line.can_reply) btns.push(button(t("ps_reply"), function () { openBox(c, "reply"); }));
+    else if (line.can_approve && V.s.role === "owner") {
+      out.appendChild(noteField("ps-final-" + id, t("ps_final_note"), V.s.notes[id] || "", function (v) { V.s.notes[id] = v; }, t("ps_final_note_help")));
+      btns.push(button(t("ps_final_approve"), function () { decide(c, "approve", (V.s.notes[id] || "").trim()); }));
+      if (line.can_return) btns.push(button(t("ps_return"), function () { openBox(c, "return"); }, true));
+    } else if (line.can_approve) {
+      btns.push(button(t("ps_approve"), function () { decide(c, "sup"); }), button(t("ps_reject"), function () { openBox(c, "reject"); }, true));
     }
+    if (btns.length) out.appendChild(h("div", { class: "ps-decide" + (btns.length === 1 ? " ps-decide-one" : "") }, btns));
     return out;
   }
 
@@ -660,12 +729,13 @@
         line.flag.reasons[L].map(function (r) { return h("li", { text: r }); })) : null
     ]);
     if (opts.compact) return card;
-    if (line.correction) card.appendChild(correctionBox(line.correction, { approve: opts.review && line.can_approve }));
-    if (line.can_correct) {
+    if (line.correction) card.appendChild(correctionBox(line.correction, line, opts.act !== false));
+    // Only a supervisor or Cristy corrects a line. The backend refuses everybody else too.
+    if (line.can_correct && (V.s.role === "supervisor" || V.s.role === "owner")) {
       card.appendChild(h("button", {
-        type: "button", class: "btn " + (opts.review ? "btn-secondary" : "btn-primary") + " ps-wrong",
+        type: "button", class: "btn btn-secondary ps-wrong",
         on: { click: function () { openForm(line); } }
-      }, [P.icon(opts.review ? "survey" : "alert"), h("span", { text: t(opts.review ? "ps_edit" : "ps_wrong") })]));
+      }, [P.icon("survey"), h("span", { text: t("ps_edit") })]));
     }
     return card;
   }
@@ -692,16 +762,17 @@
       p.payday ? h("p", { class: "ps-sum-sub", text: t("ps_payday", { date: dayWords(p.payday, true) }) }) : null,
       p.held_count ? h("p", { class: "ps-sum-held", text: t(p.held_count === 1 ? "ps_held_one" : "ps_held_many", { n: p.held_count }) }) : null
     ]));
+    var sup = s.role === "supervisor" || s.role === "owner";
     if (p.red_count) {
       out.push(h("div", { class: "ps-redbanner", role: "status" }, [P.icon("alert"), h("div", null, [
         h("strong", { text: t(p.red_count === 1 ? "ps_red_one" : "ps_red_many", { n: p.red_count }) }),
-        h("p", { text: t("ps_red_help") })
+        h("p", { text: t(sup ? "ps_red_help_sup" : "ps_red_help") })
       ])]));
     }
     var lines = p.lines.slice().sort(function (a, b) { return (b.red ? 1 : 0) - (a.red ? 1 : 0); });
     out.push(h("div", { class: "ps-lines" }, lines.map(function (l) { return lineCard(l); })));
     out.push(h("p", { class: "pay-note", text: t("ps_daily_note") }));
-    out.push(h("button", { type: "button", class: "link-btn pay-link", on: { click: function () { P.go("request"); } } }, t("ps_other_wrong")));
+    if (sup) out.push(h("button", { type: "button", class: "link-btn pay-link", on: { click: function () { P.go("request"); } } }, t("ps_other_wrong")));
     return out;
   }
 
@@ -717,6 +788,15 @@
   function reviewHead(rv) {
     var h = P.h, t = P.t;
     if (!rv.period) return null;
+    // Last period's lines are still being fixed while this one runs, so every period can be opened.
+    if (rv.period_list && rv.period_list.length > 1) {
+      return h("div", { class: "ps-periods", role: "group", "aria-label": t("ps_period_pick") }, rv.period_list.map(function (q) {
+        return h("button", {
+          type: "button", class: "ps-chip", "aria-pressed": q.period_id === rv.period.period_id ? "true" : "false", disabled: V.s.loading,
+          on: { click: function () { V.s.pick = q.period_id; load(); P.render(); } }
+        }, t("ps_period", { start: dayWords(q.start), end: dayWords(q.end) }));
+      }));
+    }
     return h("p", { class: "ps-sum-label", text: t("ps_period", { start: dayWords(rv.period.start), end: dayWords(rv.period.end, true) }) });
   }
 
@@ -760,14 +840,27 @@
         return da < db ? -1 : da > db ? 1 : a.line_id < b.line_id ? -1 : 1;
       });
       mine.sort(function (a, b) { return (b.red ? 1 : 0) - (a.red ? 1 : 0); });
-      card.appendChild(h("div", { class: "ps-lines ps-personlines" }, mine.map(function (l) { return lineCard(l, { review: true }); })));
+      card.appendChild(h("div", { class: "ps-lines ps-personlines" }, mine.map(function (l) { return lineCard(l, { act: !needsMe(rv, l) }); })));
     }
     return card;
   }
 
+  /* A supervisor's own turn: Cristy sent the line back, or a cleaner entered it before December 23,
+     2026. Shown once, at the top of Team review, whatever period the line is in. */
+  function myTurn(rv) {
+    return rv.role === "supervisor" ? (rv.queue || []).filter(function (l) { return l.can_reply || l.can_approve; }) : [];
+  }
+  function needsMe(rv, line) { return myTurn(rv).some(function (l) { return l.line_id === line.line_id; }); }
+
+  function cards(list) {
+    return P.h("div", { class: "ps-lines" }, list.map(function (l) { return lineCard(l, { person: true }); }));
+  }
+
   function reviewView() {
     var h = P.h, t = P.t, rv = V.s.review;
-    var out = [reviewHead(rv), counts(rv.counts), h("p", { class: "pay-note", text: t(rv.role === "office" ? "ps_rev_office" : "ps_rev_lead") })];
+    var turn = myTurn(rv);
+    var out = turn.length ? [h("h2", { class: "ps-h2", text: t("ps_turn_title") }), h("p", { class: "pay-note", text: t("ps_turn_lead") }), cards(turn)] : [];
+    out.push(reviewHead(rv), counts(rv.counts), h("p", { class: "pay-note", text: t(rv.role === "office" ? "ps_rev_office" : "ps_rev_lead") }));
     if (!rv.lines.length) { out.push(h("p", { class: "pay-body ps-empty", text: t("ps_rev_empty") })); return out; }
     var people = reviewPeople(rv).slice().sort(function (a, b) {
       if ((a.red_count > 0) !== (b.red_count > 0)) return a.red_count > 0 ? -1 : 1;
@@ -797,11 +890,14 @@
     var h = P.h, t = P.t, rv = V.s.review;
     var byLine = {};
     rv.lines.forEach(function (l) { byLine[l.line_id] = l; });
-    var waiting = rv.lines.filter(function (l) { return l.correction && l.can_approve; });
-    var out = [reviewHead(rv), h("p", { class: "pay-body", text: t("ps_final_lead") })];
-    if (!waiting.length) out.push(h("p", { class: "pay-body ps-empty", text: t("ps_final_empty") }));
-    else out.push(h("div", { class: "ps-lines" }, waiting.map(function (l) { return lineCard(l, { review: true, person: true }); })));
-    out.push(h("h2", { class: "ps-h2", text: t("ps_audit_title") }));
+    // Every region and every period: what waits for her, then what she sent back.
+    var all = (rv.queue || rv.lines).filter(function (l) { return l.correction && l.can_approve; });
+    var back = all.filter(function (l) { return l.correction.status === "returned"; });
+    var waiting = all.filter(function (l) { return back.indexOf(l) < 0; });
+    var out = [h("p", { class: "pay-body", text: t("ps_final_lead") })];
+    out.push(waiting.length ? cards(waiting) : h("p", { class: "pay-body ps-empty", text: t("ps_final_empty") }));
+    if (back.length) out.push(h("h2", { class: "ps-h2", text: t("ps_back_title") }), cards(back));
+    out.push(h("h2", { class: "ps-h2", text: t("ps_audit_title") }), reviewHead(rv));
     if (!rv.corrections.length) out.push(h("p", { class: "pay-note", text: t("ps_audit_empty") }));
     rv.corrections.slice().reverse().forEach(function (c) {
       var l = byLine[c.line_id];
@@ -834,10 +930,12 @@
     if (!owner && s.review) tabs.push(["review", "ps_tab_review"]);
     if (tabs.length > 1) {
       out.push(h("div", { class: "ps-tabs", role: "tablist" }, tabs.map(function (tb) {
-        var badge = tb[0] === "review" ? s.review.counts.red : tb[0] === "final" ? s.review.counts.waiting_owner : 0;
+        var badge = tb[0] === "review" ? s.review.counts.red + myTurn(s.review).filter(function (l) {
+          return !l.red || !s.review.period || l.period_id !== s.review.period.period_id;
+        }).length : tb[0] === "final" ? s.review.counts.waiting_owner : 0;
         return h("button", {
           type: "button", role: "tab", class: "ps-tab", "aria-selected": s.tab === tb[0] ? "true" : "false",
-          on: { click: function () { s.tab = tb[0]; s.note = null; s.reject = null; P.render(); } }
+          on: { click: function () { s.tab = tb[0]; s.note = null; s.box = null; P.render(); } }
         }, [h("span", { text: t(tb[1]) }), badge ? h("span", { class: "ps-tab-badge", text: String(badge) }) : null]);
       })));
     }
@@ -846,6 +944,13 @@
     out.push(h("button", { type: "button", class: "link-btn pay-link", disabled: s.loading, on: { click: function () { load(); P.render(); } } },
       [P.icon("refresh"), h("span", { text: t("ps_refresh") })]));
     return out;
+  }
+
+  /* With no lock nothing drops the lines after 10 minutes, so the owner's are asked for again when the
+     screen is drawn and they are older than that, never while she is writing or answering. */
+  function stale(s) {
+    return V.noLock && !s.loading && !s.form && !s.box && !s.acting && now() - s.at > 600000 &&
+      !Object.keys(s.notes).some(function (k) { return s.notes[k]; });
   }
 
   function body() {
@@ -885,8 +990,10 @@
         return out;
       }
       case "open":
-        if (!V.checked) root.setTimeout(check, 0);
+        if (!V.checked && !V.noLock) root.setTimeout(check, 0);
         if (!V.s) { V.s = blankStatements(); root.setTimeout(load, 0); }
+        else if (stale(V.s)) load();
+        if (V.noLock) return statements();
         return statements().concat([
           h("p", { class: "pay-note ps-lockline", text: t("pay_open_until", { time: timeOf(V.exp).replace(/\.$/, "") }) }),
           button(t("pay_lock_now"), function () { relock(null); }),
@@ -924,7 +1031,7 @@
     /* The tests read this. Never the pass and never a passcode, only what the screen is doing. */
     debug: function () {
       if (!V) return null;
-      return { step: V.step, busy: V.busy, open: !!V.pass, exp: V.exp, locked: V.lockedUntil > now(), msg: V.msg ? V.msg.key : null };
+      return { step: V.step, busy: V.busy, open: !!V.pass || (V.noLock && V.step === "open"), exp: V.exp, locked: V.lockedUntil > now(), msg: V.msg ? V.msg.key : null };
     },
     /* Sign out, or a new person on this shared phone: the pay pass and anything typed are gone. */
     reset: function () {

@@ -71,7 +71,18 @@
 .ps-corr-meta { font-size: 14px; color: var(--muted); margin-top: 4px !important; line-height: 1.4; }
 .ps-decide { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
 .ps-decide .btn { min-height: 48px; font-size: 16px; padding: 0 10px; }
-.ps-reject { margin-top: 8px; }
+.ps-decide-one { grid-template-columns: 1fr; }
+.ps-reject, .ps-notefield { margin-top: 8px; }
+.ps-notefield .ps-corr-meta { margin-top: 0 !important; }
+.ps-notefield .ps-reason { min-height: 84px; }
+.ps-corr-back { background: var(--peach-tint); }
+/* The notes between the supervisor and Cristy, oldest first. */
+.ps-thread { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.ps-note { padding: 8px 12px; border-radius: 12px; border-left: 4px solid var(--line-strong); background: var(--surface); overflow-wrap: anywhere; }
+.ps-note-returned, .ps-note-question { border-left-color: var(--danger-text); }
+.ps-note .ps-corr-meta { margin-top: 0 !important; }
+.ps-note-text { margin: 2px 0 0 !important; font-size: 16px; line-height: 1.4; }
+.ps-fix { margin-top: 8px; font-size: 15px; }
 
 .ps-counts { display: flex; flex-wrap: wrap; gap: 6px; }
 .ps-count { padding: 4px 10px; border-radius: 999px; background: var(--gray-tint); color: var(--text); font-size: 14px; font-weight: 700; }
