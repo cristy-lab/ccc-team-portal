@@ -64,7 +64,12 @@
     ["wall_react_laugh", "Funny", "Divertido"],
     ["wall_react_fire", "Amazing", "Increíble"],
     ["wall_react_strong", "Strong work", "Qué fuerza"],
-    ["wall_react_count", "{n} reacted", "{n} reaccionaron"],
+    ["wall_who", "See who reacted", "Ver quién reaccionó"],
+    ["wall_who_title", "Reactions", "Reacciones"],
+    ["wall_who_close", "Close the reactions", "Cerrar las reacciones"],
+    ["wall_who_none", "No reactions yet.", "Todavía no hay reacciones."],
+    ["wall_who_err", "The reactions could not be loaded.", "No se pudieron cargar las reacciones."],
+    ["wall_who_left", "A teammate", "Alguien del equipo"],
 
     /* The office only control. */
     ["wall_hide", "Take this down", "Quitar esto"],

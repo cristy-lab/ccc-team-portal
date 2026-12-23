@@ -67,6 +67,8 @@
       viewing: null,       // the one photo opened on its own, or null
       person: null,        // the person's page on screen, or null
       sheet: null,         // the comments of one post, or null
+      who: null,           // who reacted to one post, or null
+      reacting: 0,         // reactions on their way to the backend
       report: null,        // the report being written, or null
       // Division groups (docs/API.md 18.12): the switch, my groups, and the group tab on screen.
       groupsOn: false,
@@ -345,6 +347,7 @@
         V.ready = true;
         if (V.msg && V.msg.key === "wall_err_list") V.msg = null;
         thumbs(V.items);
+        loadWho();
       } else {
         V.msg = { key: "wall_err_list", kind: "error" };
       }
@@ -656,7 +659,13 @@
       item.counts[emoji] = (item.counts[emoji] || 0) + 1;
     }
     P.render();
-    P.api("feed_react", { token: P.state.token, seq: item.seq, emoji: emoji });
+    var mineV = V;
+    V.reacting++;
+    P.api("feed_react", { token: P.state.token, seq: item.seq, emoji: emoji }).then(function () {
+      if (V !== mineV) return;
+      V.reacting--;
+      loadWho();                              // an open list of who reacted follows
+    });
   }
 
   /* A face or a name that opens the person's page. People's pages come with faces, behind
@@ -794,6 +803,10 @@
     if (media) body.push(media);
 
     body.push(reactions(item));
+    if (EMOJI.some(function (x) { return (item.counts || {})[x.e]; })) {
+      body.push(h("button", { type: "button", class: "wl-whob", "aria-haspopup": "dialog", text: t("wall_who"),
+                              on: { click: function () { openWho(item.seq); } } }));
+    }
 
     // The words, under the picture, the way a caption goes. Translate sits on that caption.
     var caption = captionBlock(item);
@@ -1082,12 +1095,13 @@
       if (V.gifs) closeGifs();
       else if (V.report) closeReport();
       else if (V.viewing) closePhoto();
+      else if (V.who) closeWho();
       else if (V.sheet) closeSheet();
     };
     doc.addEventListener("keydown", onEscape);
   }
   function quietEscape() {
-    if (onEscape && V && !V.viewing && !V.sheet && !V.report && !V.gifs) {
+    if (onEscape && V && !V.viewing && !V.sheet && !V.who && !V.report && !V.gifs) {
       doc.removeEventListener("keydown", onEscape);
       onEscape = null;
     }
@@ -1414,6 +1428,87 @@
       }
       redrawSheet();
     });
+  }
+
+  /* ---- who reacted (POP-178): the emoji still react in one tap, the words under them open this ---- */
+  function openWho(seq) {
+    V.who = { seq: seq, tab: "", groups: null, err: null, asked: 0, top: 0 };
+    listenEscape();
+    P.render();
+    loadWho();
+  }
+
+  function closeWho() {
+    var at = '.wl-card[data-card="' + V.who.seq + '"] ';
+    V.who = null;
+    quietEscape();
+    P.render();
+    // With the last reaction gone the words are gone too, so the keyboard goes to the first emoji.
+    var back = doc.querySelector(at + ".wl-whob") || doc.querySelector(at + ".wl-react");
+    if (back) back.focus();
+  }
+
+  function loadWho() {
+    var W = V.who;
+    if (!W) return;
+    var n = ++W.asked;
+    P.api("feed_reactions", { token: P.state.token, seq: W.seq }).then(function (res) {
+      if (!V || V.who !== W || W.asked !== n) return;
+      W.groups = res.ok === true ? res.groups || [] : null;
+      W.err = W.groups ? null : res.error && res.error.reason === "NOT_FOUND" ? "wall_err_gone" : "wall_who_err";
+      if (W.groups && !V.reacting) {
+        var counts = {};
+        W.groups.forEach(function (g) { counts[g.emoji] = g.count; });
+        allItems().forEach(function (it) { if (it.seq === W.seq) it.counts = counts; });
+      }
+      P.render();
+    });
+  }
+
+  function whoScreen() {
+    var W = V.who, all = W.groups || [], total = 0, ul = null;
+    var kids = [h("div", { class: "wl-sheet-head" }, [
+      h("h2", { id: "wl-who-title", text: t("wall_who_title") }), closeX(t("wall_who_close"), closeWho)
+    ])];
+    if (!all.some(function (g) { return g.emoji === W.tab; })) W.tab = "";
+    if (W.err) kids.push(h("div", { role: "alert" }, P.msgBox("error", "alert", t(W.err))));
+    else if (!W.groups) kids.push(P.loading(false));
+    else if (!all.length) kids.push(h("p", { class: "wl-cnone", text: t("wall_who_none") }));
+    else {
+      var tabs = h("div", { class: "wl-gtabs wl-scroll", role: "group", "aria-label": t("wall_filter_label") });
+      ul = h("ul", { class: "wl-clist", tabindex: "0", "aria-labelledby": "wl-who-title",
+                     on: { scroll: function (e) { W.top = e.target.scrollTop; } } });
+      var said = function (e) { return t((EMOJI.filter(function (x) { return x.e === e; })[0] || { k: "wall_who_title" }).k); };
+      var tab = function (e, n) {
+        var on = W.tab === e;
+        tabs.appendChild(h("button", { type: "button", class: "wl-gtab" + (on ? " on" : ""), "aria-pressed": on ? "true" : "false",
+          "aria-label": (e ? said(e) : t("wall_all")) + " " + n, text: (e || t("wall_all")) + " " + n,
+          on: { click: function () { W.tab = e; W.top = 0; P.render(); focusLater(".wl-whos .wl-gtab.on"); } } }));
+      };
+      all.forEach(function (g) { total += g.count; });
+      tab("", total);
+      all.forEach(function (g) {
+        tab(g.emoji, g.count);
+        if (W.tab && W.tab !== g.emoji) return;
+        g.people.forEach(function (p) {
+          var name = p.display_name || t("wall_who_left");
+          ul.appendChild(h("li", { class: "wl-crow" }, [
+            h("div", { class: "wl-cbody" }, [h("p", { class: "wl-cline wl-name", text: name }),
+              p.region ? h("p", { class: "wl-region", text: p.region }) : null]),
+            h("span", { class: "wl-emoji", role: "img", "aria-label": said(g.emoji), text: g.emoji })
+          ]));
+        });
+      });
+      kids.push(slide(tabs), ul);
+    }
+    root.setTimeout(function () {
+      var a = doc.activeElement, x = doc.querySelector(".wl-whos .wl-x");
+      if (ul) ul.scrollTop = W.top;           // a redraw behind the sheet keeps the reader's place
+      if (x && (!a || a === doc.body)) x.focus();
+    }, 0);
+    return h("div", { class: "wl-scrim", on: { click: function (e) { if (e.target === e.currentTarget) closeWho(); } } }, [
+      h("div", { class: "wl-sheet wl-whos", role: "dialog", "aria-modal": "true", "aria-labelledby": "wl-who-title" }, kids)
+    ]);
   }
 
   /* ---- report a post or a comment to the office ---- */
@@ -2820,6 +2915,7 @@
     var page = h("div", { class: "wl wl-" + V.step }, [
       V.viewing ? photoViewer() : null,
       V.sheet ? sheetScreen() : null,
+      V.who ? whoScreen() : null,
       V.gifs ? gifSheet() : null,
       V.report ? reportScreen() : null,
       h("div", { class: "page-head" }, [back, h("h1", { text: title })]),
@@ -2880,6 +2976,7 @@
         gifOn: V.gifOn, avatarsOn: V.avatarsOn, more: V.more,
         viewing: V.viewing ? V.viewing.seq : null,
         sheet: V.sheet ? V.sheet.item.seq : null,
+        who: V.who ? V.who.seq : null,
         report: V.report ? V.report.target : null,
         person: V.person ? V.person.id : null,
         groupsOn: V.groupsOn, groups: V.groups.length, group: V.group, audience: V.draft.audience,

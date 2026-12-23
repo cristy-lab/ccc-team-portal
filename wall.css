@@ -204,9 +204,9 @@
 .wl-react.on .wl-n { color: var(--text); font-weight: 700; }
 /* On a 320 px phone a card with no picture has 256 px for the row, and seven 40 px buttons spilled
    one emoji onto a second line. Narrower buttons keep the row whole and are still 32 px wide and
-   40 px tall to tap. */
+   40 px tall to tap. With a count on most of the six it wraps rather than running off the card. */
 @media (max-width: 359px) {
-  .wl-reacts { flex-wrap: nowrap; gap: 0; }
+  .wl-reacts { gap: 0; }
   .wl-react, .wl-reacts .wl-bubble { min-width: 32px; padding: 4px 2px; gap: 2px; }
 }
 
@@ -269,11 +269,12 @@
 .wl-time { display: block; color: var(--muted); font-size: 13px; margin-top: 6px; }
 .wl-talk { margin-top: 6px; }
 .wl-c1 { margin: 2px 0; }
-.wl-cname, .wl-allc, .wl-addc {
+.wl-cname, .wl-allc, .wl-addc, .wl-whob {
   background: none; border: 0; padding: 0; font: inherit; cursor: pointer; color: var(--text);
 }
 .wl-cname { font-weight: 700; }
-.wl-allc, .wl-addc { display: block; color: var(--muted); min-height: 32px; text-align: left; }
+.wl-allc, .wl-addc, .wl-whob { display: block; color: var(--muted); min-height: 32px; text-align: left; }
+.wl-whob { min-height: 40px; }
 .wl-bubble {
   display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 40px; min-width: 40px;
   padding: 4px 6px; border: 0; background: none; border-radius: 10px; color: var(--text); font: inherit; cursor: pointer;
@@ -397,6 +398,12 @@
 .wl-sheet .wl-x:focus-visible { outline-color: var(--navy, #1B175A); }
 .wl-clist { list-style: none; padding: 0; margin: 4px 0; display: grid; gap: 12px; }
 .wl-crow { display: flex; gap: 10px; align-items: flex-start; }
+/* Who reacted: the head and the tabs stay, the names scroll. */
+.wl-whos { display: flex; flex-direction: column; overflow: hidden; }
+.wl-whos > * { flex: none; }
+.wl-whos > .wl-clist { flex: 0 1 auto; overflow-y: auto; }
+.wl-whos .wl-crow { align-items: center; }
+.wl-whos .wl-region { margin: 0; }
 .wl-cface { background: none; border: 0; padding: 0; cursor: pointer; border-radius: 999px; flex: 0 0 auto; }
 .wl-cbody { min-width: 0; flex: 1 1 auto; }
 .wl-cline { margin: 0; overflow-wrap: anywhere; }
