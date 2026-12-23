@@ -2,8 +2,9 @@
  * Contract: docs/API.md section 21.
  *
  * Two screens:
- *   #/division   the cleaner's one time picker, shown after sign in while dashboard division.pick
- *                is true: a region, then a supervisor (or I'm not sure), then saved for good.
+ *   #/division   the cleaner's one time picker, while dashboard division.pick is true: opened after
+ *                sign in and by the Select your division button on home (POP-168). One question, the
+ *                division. The backend assigns its primary supervisor.
  *   #/divisions  the office's review, for the office and the owner (dashboard division.review):
  *                every choice, the cleaners still to choose, and Change and Clear.
  *
@@ -71,7 +72,7 @@
   /* ================================================================ */
 
   function pickBlank() {
-    return { loaded: false, regions: [], step: 1, region: "", sup: "", busy: false, err: null, hint: null, done: null, seq: 0 };
+    return { loaded: false, regions: [], region: "", busy: false, err: null, hint: false, done: null, seq: 0 };
   }
 
   /* Not asked any more (answered on another phone, or the office set it): home, and no more asking. */
@@ -93,7 +94,7 @@
         V.loaded = true;
         V.regions = arr(res.regions).filter(function (r) { return r && typeof r.region === "string" && r.region; });
         if (!V.region && str(res.current_region) && regionOf(V.regions, res.current_region)) V.region = res.current_region;
-        if (V.region && !regionOf(V.regions, V.region)) V.region = "";
+        if (V.region && V.region !== "?" && !regionOf(V.regions, V.region)) V.region = "";
         V.err = V.err === "dv_err_changed" ? V.err : null;
       } else if (authGone(res)) {
         return;
@@ -109,10 +110,11 @@
 
   function save() {
     if (!V || V.busy) return;
-    if (V.sup === "") { V.hint = "dv_pick_sup"; P.render(); return; }
-    var body = { token: P.state.token, region: V.region };
-    if (V.sup === "?") body.not_sure = true;
-    else body.supervisor_id = V.sup;
+    if (!V.region) { V.hint = true; P.render(); return; }
+    // The division only. Who is asking comes from the token, and the backend finds the supervisor.
+    var body = { token: P.state.token };
+    if (V.region === "?") body.not_sure = true;
+    else body.region = V.region;
     var was = V;
     V.busy = true;
     V.err = null;
@@ -122,6 +124,8 @@
       V.busy = false;
       if (res && res.ok) {
         V.done = res.choice || {};
+        // The greeting on home names the division at once; the next dashboard says it for good.
+        if (P.state.person && V.done.region) P.state.person.region = str(V.done.region);
         var d = P.state.dash;
         if (d && d.division) {
           d.division.pick = false;
@@ -137,16 +141,21 @@
       if (code(res) === "FORBIDDEN") { noLongerAsked(); return; }
       V.err = errKey(res);
       if (V.err === "dv_err_changed") {
-        // A supervisor or a region went from the list while this screen was open: choose again.
-        V.step = 1;
-        V.sup = "";
+        // A division went from the list while this screen was open: choose again.
+        V.region = "";
         loadOptions();
       }
       P.render();
     });
   }
 
-  function stepOne() {
+  function pick(v) {
+    V.region = v;
+    V.hint = false;
+    P.render();
+  }
+
+  function question() {
     var parts = [
       head(t("dv_title")),
       el("p", { class: "page-sub dv-intro", text: t("dv_intro") })
@@ -156,84 +165,29 @@
       if (!V.err) parts.push(wait());
       return el("div", { class: "dv" }, parts);
     }
-    parts.push(el("fieldset", { class: "dv-set" }, [
-      el("legend", null, [el("span", { class: "dv-step", text: t("dv_step", { n: 1 }) }), el("span", { class: "dv-q", text: t("dv_region_q") })]),
-      el("div", { class: "choice-grid dv-regions" + (V.hint === "dv_pick_region" ? " is-invalid" : "") }, V.regions.map(function (r) {
-        return radio("dv-region", r.region, r.region, "", V.region === r.region, function (v) {
-          if (V.region !== v) V.sup = "";
-          V.region = v;
-          V.hint = null;
-          P.render();
-        });
-      }))
-    ]));
-    if (V.hint === "dv_pick_region") parts.push(el("p", { class: "field-error", role: "alert" }, [P.icon("alert"), el("span", { text: t(V.hint) })]));
-    parts.push(el("div", { class: "btn-row" }, [
-      el("button", { type: "button", class: "btn btn-primary", on: { click: function () {
-        if (!V.region) { V.hint = "dv_pick_region"; P.render(); return; }
-        V.step = 2;
-        V.hint = null;
-        V.err = null;
-        P.render();
-        focusHead();
-      } } }, [el("span", { text: t("dv_next") }), P.icon("arrowRight")]),
-      el("button", { type: "button", class: "link-btn dv-link", on: { click: function () {
-        V.region = "";
-        V.sup = "?";
-        V.step = 2;
-        V.hint = null;
-        V.err = null;
-        P.render();
-        focusHead();
-      } } }, t("dv_no_region"))
-    ]));
-    parts.push(el("p", { class: "dv-later" }, el("button", { type: "button", class: "link-btn", on: { click: function () {
-      P.divLater();
-      V = null;
-      P.go("home", true);
-    } } }, t("dv_later"))));
-    return el("div", { class: "dv" }, parts);
-  }
-
-  function stepTwo() {
-    var region = regionOf(V.regions, V.region);
-    var sups = region ? arr(region.supervisors) : [];
-    var options = sups.map(function (s) {
-      return radio("dv-sup", s.supervisor_id, str(s.name), "", V.sup === s.supervisor_id, pickSup);
+    var options = V.regions.map(function (r) {
+      var sup = arr(r.supervisors)[0];
+      return radio("dv-region", r.region, r.region, sup && str(sup.name) ? t("dv_with", { name: sup.name }) : t("dv_office_sup"),
+        V.region === r.region, pick);
     });
-    options.push(radio("dv-sup", "?", t("dv_not_sure"), t("dv_not_sure_sub"), V.sup === "?", pickSup));
-    var parts = [
-      head(t("dv_title")),
-      el("div", { class: "dv-picked" }, [
-        el("span", { class: "dv-picked-label", text: t("dv_region") }),
-        el("span", { class: "dv-picked-value", text: V.region || t("dv_unknown") }),
-        el("button", { type: "button", class: "link-btn", disabled: V.busy, on: { click: function () {
-          V.step = 1;
-          V.hint = null;
-          if (!V.region) V.sup = "";
-          P.render();
-          focusHead();
-        } } }, t("dv_change_region"))
-      ])
-    ];
-    if (V.err) parts.push(errBox(V.err, null));
-    var set = [el("legend", null, [el("span", { class: "dv-step", text: t("dv_step", { n: 2 }) }), el("span", { class: "dv-q", text: t("dv_sup_q") })])];
-    if (V.region && !sups.length) set.push(el("p", { class: "dv-note", text: t("dv_no_sups", { region: V.region }) }));
-    set.push(el("div", { class: "dv-list" + (V.hint === "dv_pick_sup" ? " is-invalid" : "") }, options));
-    parts.push(el("fieldset", { class: "dv-set" }, set));
-    if (V.hint === "dv_pick_sup") parts.push(el("p", { class: "field-error", role: "alert" }, [P.icon("alert"), el("span", { text: t(V.hint) })]));
+    options.push(radio("dv-region", "?", t("dv_dont_know"), t("dv_dont_know_sub"), V.region === "?", pick));
+    parts.push(el("fieldset", { class: "dv-set" }, [
+      el("legend", null, el("span", { class: "dv-q", text: t("dv_q") })),
+      el("div", { class: "dv-list" + (V.hint ? " is-invalid" : "") }, options)
+    ]));
+    if (V.hint) parts.push(el("p", { class: "field-error", role: "alert" }, [P.icon("alert"), el("span", { text: t("dv_pick") })]));
     parts.push(P.msgBox("info", "lock", t("dv_once")));
     parts.push(el("div", { class: "btn-row" }, [
       el("button", { type: "button", class: "btn btn-primary", id: "dv-save", disabled: V.busy, "aria-busy": V.busy ? "true" : "false",
         on: { click: save } }, V.busy ? [el("span", { class: "spinner", "aria-hidden": "true" }), el("span", { text: t("dv_saving") })]
         : [P.icon("check"), el("span", { text: t("dv_save") })])
     ]));
+    parts.push(el("p", { class: "dv-later" }, el("button", { type: "button", class: "link-btn", disabled: V.busy, on: { click: function () {
+      P.divLater();
+      V = null;
+      P.go("home", true);
+    } } }, t("dv_later"))));
     return el("div", { class: "dv" }, parts);
-  }
-  function pickSup(v) {
-    V.sup = v;
-    V.hint = null;
-    P.render();
   }
 
   function doneScreen() {
@@ -245,7 +199,7 @@
         el("p", { text: t("dv_done_body") }),
         el("dl", { class: "dv-sum" }, [
           el("dt", { text: t("dv_region") }), el("dd", { text: str(c.region) || t("dv_unknown") }),
-          el("dt", { text: t("dv_supervisor") }), el("dd", { text: c.not_sure ? t("dv_unknown") : str(c.supervisor_name) || t("dv_unknown") })
+          el("dt", { text: t("dv_supervisor") }), el("dd", { text: str(c.supervisor_name) || t("dv_office_sup") })
         ]),
         el("div", { class: "btn-row" }, el("button", { type: "button", class: "btn btn-primary", on: { click: function () {
           var d = P.state.dash;
@@ -263,7 +217,7 @@
       root.setTimeout(function () { if (V && !V.loaded && !V.busy) loadOptions(); }, 0);
     }
     if (V.done) return doneScreen();
-    return V.step === 2 && V.loaded ? stepTwo() : stepOne();
+    return question();
   }
 
   /* ================================================================ */
@@ -468,7 +422,7 @@
     reset: function () { V = null; R = null; },
     // For tests/web/division.html only.
     debug: function () {
-      return { pick: V && { step: V.step, region: V.region, sup: V.sup, busy: V.busy, err: V.err, loaded: V.loaded },
+      return { pick: V && { region: V.region, busy: V.busy, err: V.err, loaded: V.loaded },
         review: R && { edit: R.edit, confirm: R.confirm, busy: R.busy, err: R.err, note: R.note } };
     }
   };

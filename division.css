@@ -5,17 +5,12 @@
 .dv-intro { margin: 0 0 20px; }
 .dv-wait { min-height: 120px; }
 
-/* A question: the step, then the question itself, as the fieldset's legend. */
+/* The question, as the fieldset's legend. */
 .dv-set { margin: 0; padding: 0; border: 0; min-width: 0; }
 .dv-set legend { display: grid; gap: 4px; margin: 0 0 12px; padding: 0; }
-.dv-step {
-  font: 700 0.75rem var(--sans); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted);
-}
 .dv-q { font: 700 1.375rem/1.25 var(--serif); color: var(--text); }
-.dv-note { margin: 0 0 12px; color: var(--muted); }
 
-/* The options: the app's own choice buttons. Regions two by two, supervisors one per row. */
-.dv-regions { margin: 0; }
+/* The options: the app's own choice buttons, one division per row with its supervisor under it. */
 .dv-list { display: grid; gap: 10px; }
 .dv-list .choice-face { justify-content: flex-start; text-align: left; padding: 12px 16px; }
 .dv-list.is-invalid .choice-face { border-color: var(--danger-text); }
@@ -24,17 +19,9 @@
 .dv-choice { min-width: 0; }
 .dv-choice .choice-face { overflow-wrap: anywhere; }
 
-.dv-link { justify-self: center; }
 .dv-later { margin: 8px 0 0; text-align: center; }
 .dv-later .link-btn { color: var(--muted); font-weight: 600; }
 
-/* Step two: the region already chosen, with a way back. */
-.dv-picked {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0 0 18px; padding: 10px 14px;
-  border-radius: var(--radius-sm); background: var(--lblue-tint); color: var(--text);
-}
-.dv-picked-label { font-size: 0.875rem; color: var(--muted); }
-.dv-picked-value { font-weight: 700; flex: 1; min-width: 0; }
 .dv .msg-box { margin-top: 18px; }
 
 /* Saved. */

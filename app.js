@@ -1679,6 +1679,8 @@
     var survey = safeUrl(links.survey_url);
     var msg = dash.messages;
     return h("nav", { class: "tiles", "aria-label": t("app_name") }, [
+      // POP-168: first, and only while the backend says this cleaner is not in a division yet.
+      divOn("pick") ? tile({ route: "division", icon: "team", tone: "ti-peach", title: t("tile_pick_title"), sub: t("tile_pick_sub") }) : null,
       dayOff ? tile({ external: true, href: dayOff, icon: "dayOff", tone: "ti-peach", title: t("tile_dayoff_title"), sub: t("tile_dayoff_sub") }) : null,
       survey ? tile({ external: true, href: survey, icon: "survey", tone: "ti-lblue", title: t("tile_survey_title"), sub: t("tile_survey_sub") }) : null,
       tile({ route: "calendar", icon: "calendar", tone: "ti-navy", title: t("tile_calendar_title"), sub: t("tile_calendar_sub") }),
