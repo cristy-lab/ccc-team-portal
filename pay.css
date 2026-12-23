@@ -132,4 +132,9 @@
 .ps-mc dt { font-size: 14px; color: var(--muted); }
 .ps-mc dd { margin: 0; font-size: 17px; font-weight: 700; line-height: 1.3; }
 .ps-form [role="alert"] { margin-top: 8px; }
+/* Removing a clean (POP-176): the pending mark on its line, and three answers in Final approval. */
+.ps-line > .ps-mc-badge { margin-top: 6px; }
+.ps-missing > .ps-mc-badge { margin-top: 0; }
+.ps-rm svg { flex: none; width: 20px; height: 20px; }
+.ps-decide .btn:nth-child(3) { grid-column: 1 / -1; }
 .ps-form select.ps-input, .ps-form input.ps-input { min-width: 0; max-width: 100%; }

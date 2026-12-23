@@ -253,6 +253,9 @@
   /* A clean that is not on a statement (POP-174, docs/API.md 19.7): the kind of its card, and its types. */
   var MISSING = "missing_clean";
   var CLEAN_TYPES = ["turnover", "mid_stay", "deep_clean", "inspection", "other"];
+  /* A request to remove a clean (POP-176, docs/API.md 19.8): the kind of its card, and its reasons. */
+  var REMOVE = "remove_clean";
+  var WHYS = ["not_done", "wrong_assignment", "duplicate", "other"];
 
   function blankStatements() {
     return {
@@ -435,7 +438,8 @@
     var known = ["PAY_NOT_EDITABLE", "FIELD_NOT_ALLOWED", "NO_CHANGE", "DATE_PERIOD", "SERVICE_LIST", "TIME_FORMAT",
       "CLOCK_IN_DATE", "CLOCK_ORDER", "SHIFT_LONG", "TEXT", "REASON", "NOT_YOURS", "NOT_RED", "OPEN_CORRECTION",
       "WRONG_ORDER", "CLOSED", "NOT_FOUND", "NOT_OWNER", "SUPERVISOR_ONLY", "NOTE", "CLIENT_PAY", "CHANGED", "NO_SUPERVISOR",
-      "DATE_FUTURE", "DUPLICATE_CLEAN", "ON_STATEMENT", "PERIOD_PAID"];
+      "DATE_FUTURE", "DUPLICATE_CLEAN", "ON_STATEMENT", "PERIOD_PAID",
+      "REMOVAL_PENDING", "REMOVE_REASON", "NOT_A_CLEAN"];
     if (known.indexOf(e.reason) !== -1) return "ps_err_" + e.reason;
     return e.code === "NETWORK" ? "pay_err_network" : "pay_err_server";
   }
@@ -567,7 +571,7 @@
   function addWrong(f, field, key) {
     if (field === "cleaned_with") field = f.values.who === "team" ? "names" : "who";
     f.err = key;
-    f.field = ["local_date", "property", "who", "names", "service", "reason"].indexOf(field) !== -1 ? field : "";
+    f.field = ["local_date", "property", "who", "names", "service", "reason", "reason_code"].indexOf(field) !== -1 ? field : "";
     if (f.field) focusOn("ps-f-" + f.field);
   }
 
@@ -607,8 +611,9 @@
     });
   }
 
-  function addView() {
-    var h = P.h, t = P.t, f = V.s.form, v = f.values;
+  /* What the forms for adding and for removing a clean share. */
+  function formParts(f) {
+    var h = P.h, t = P.t, v = f.values;
     var wrong = function () { return h("div", { role: "alert" }, P.msgBox("error", "alert", t(f.err))); };
     // Each problem is said right under its own field, so a phone shows both at once.
     var row = function (name, el) { return h("div", null, [el, f.err && f.field === name ? wrong() : null]); };
@@ -626,9 +631,23 @@
         }))
       ]));
     };
-    var p = f.period, last = p.end && p.end < today() ? p.end : today();
-    var go = button(t("ps_send"), submitAdd);
-    go.disabled = f.busy;
+    var note = function (label, help) {
+      return row("reason", h("label", { class: "ps-field", for: "ps-f-reason" }, [
+        h("span", { class: "ps-label", text: label }),
+        help ? h("span", { class: "ps-corr-meta", text: help }) : null,
+        h("textarea", {
+          id: "ps-f-reason", class: "textarea ps-reason", maxlength: "500", disabled: f.busy, value: v.reason,
+          "aria-invalid": f.field === "reason" ? "true" : null,
+          on: { input: function (e) { v.reason = String(e.target.value || ""); } }
+        })
+      ]));
+    };
+    var end = function (label, send) {
+      var go = button(label, send);
+      go.disabled = f.busy;
+      return [f.err && !f.field ? wrong() : null, h("div", { class: "btn-row ps-actions" }, [
+        go, button(t("pay_cancel"), function () { V.s.form = null; P.render(); }, true)])];
+    };
     // A problem goes away once its field is changed. Not a render: that would close the keyboard.
     var fixing = function (e) {
       if (!f.field || e.target.id !== "ps-f-" + f.field) return;
@@ -638,7 +657,13 @@
       f.err = null;
       f.field = "";
     };
-    return [h("div", { class: "ps-form", role: "form", "aria-labelledby": "ps-form-head", on: { input: fixing } }, [
+    return { row: row, pick: pick, note: note, end: end, fixing: fixing };
+  }
+
+  function addView() {
+    var h = P.h, t = P.t, f = V.s.form, v = f.values, parts = formParts(f), row = parts.row, pick = parts.pick;
+    var p = f.period, last = p.end && p.end < today() ? p.end : today();
+    return [h("div", { class: "ps-form", role: "form", "aria-labelledby": "ps-form-head", on: { input: parts.fixing } }, [
       h("h2", { id: "ps-form-head", class: "pay-head", tabindex: "-1", text: t(f.reply ? "ps_reply_label" : "ps_mc_add") }),
       h("p", { class: "ps-person", text: f.who.person_name + (p.start ? " · " + t("ps_period", { start: dayWords(p.start), end: dayWords(p.end) }) : "") }),
       h("p", { class: "pay-body", text: t("ps_mc_lead") }),
@@ -649,21 +674,72 @@
       pick("who", t("ps_mc_with"), [["solo", t("ps_mc_solo")], ["team", t("ps_mc_team")]], true),
       v.who === "team" ? row("names", formInput(f, "names", "text", t("ps_mc_names"), { maxlength: "80", autocomplete: "off", required: true })) : null,
       pick("service", t("ps_mc_type"), CLEAN_TYPES.map(function (c) { return [c, serviceWords(c)]; })),
-      row("reason", h("label", { class: "ps-field", for: "ps-f-reason" }, [
-        h("span", { class: "ps-label", text: t(f.reply ? "ps_reply_label" : "ps_mc_notes") }),
-        f.reply ? null : h("span", { class: "ps-corr-meta", text: t("ps_mc_notes_help") }),
-        h("textarea", {
-          id: "ps-f-reason", class: "textarea ps-reason", maxlength: "500", disabled: f.busy, value: v.reason,
-          "aria-invalid": f.field === "reason" ? "true" : null,
-          on: { input: function (e) { v.reason = String(e.target.value || ""); } }
-        })
-      ])),
-      f.err && !f.field ? wrong() : null,
-      h("div", { class: "btn-row ps-actions" }, [
-        go,
-        button(t("pay_cancel"), function () { V.s.form = null; P.render(); }, true)
-      ])
-    ])];
+      parts.note(t(f.reply ? "ps_reply_label" : "ps_mc_notes"), f.reply ? "" : t("ps_mc_notes_help"))
+    ].concat(parts.end(t("ps_send"), submitAdd)))];
+  }
+
+  /* ---- removing a clean (POP-176, Cristy, December 23, 2026) ---- */
+
+  function openRemove(line) {
+    V.s.form = { remove: true, line: line, err: null, field: "", busy: false, values: { reason_code: "", reason: "" } };
+    V.s.note = null;
+    P.render();
+    focusOn("ps-form-head");
+  }
+
+  function submitRemove() {
+    var f = V.s.form, v = f.values, n = v.reason.trim().length;
+    if (f.busy) return;
+    if (!v.reason_code) { addWrong(f, "reason_code", "ps_err_REMOVE_REASON"); P.render(); return; }
+    if (n < 5 && (n || v.reason_code === "other")) { addWrong(f, "reason", "ps_err_REASON"); P.render(); return; }
+    f.busy = true;
+    f.err = null;
+    f.field = "";
+    P.render();
+    payCall("pay_clean_remove", { line_id: f.line.line_id, person_id: f.line.person_id, period_id: f.line.period_id,
+      reason_code: v.reason_code, reason: v.reason.trim() }).then(function (res) {
+      if (!V || !V.s || V.s.form !== f) return;
+      f.busy = false;
+      if (res.ok === true) {
+        V.s.form = null;
+        V.s.note = { key: V.s.role === "owner" ? "ps_rm_done" : "ps_rm_sent", kind: "info" };
+        load();
+      } else if (!lockFailure(res)) {
+        addWrong(f, res.error && res.error.field, errKey(res));
+      }
+      P.render();
+    });
+  }
+
+  function removeView() {
+    var h = P.h, t = P.t, f = V.s.form, parts = formParts(f), owner = V.s.role === "owner";
+    return [h("div", { class: "ps-form", role: "form", "aria-labelledby": "ps-form-head", on: { input: parts.fixing } }, [
+      h("h2", { id: "ps-form-head", class: "pay-head", tabindex: "-1", text: t("ps_rm_remove") }),
+      h("p", { class: "ps-person", text: f.line.person_name }),
+      lineCard(f.line, { compact: true }),
+      h("p", { class: "pay-body", text: t(owner ? "ps_rm_lead_owner" : "ps_rm_lead") }),
+      parts.pick("reason_code", t("ps_rm_why"), WHYS.map(function (c) { return [c, t("ps_rm_why_" + c)]; }), true),
+      parts.note(t(f.values.reason_code === "other" ? "ps_rm_notes_needed" : "ps_rm_notes"), t("ps_rm_notes_help"))
+    ].concat(parts.end(t(owner ? "ps_rm_now" : "ps_send"), submitRemove)))];
+  }
+
+  function badge(key) { return P.h("p", { class: "ps-mc-badge" }, [P.icon("alert"), P.h("span", { text: P.t(key) })]); }
+
+  /* A removal on its own: in Final approval, back with the supervisor, or, once approved, what is left of the clean. */
+  function removalCard(line, opts) {
+    var h = P.h, t = P.t, c = line.correction, gone = c.status === "owner_approved";
+    var facts = [["ps_mc_date", fieldValueWords("local_date", line.date)], ["ps_mc_unit", fieldValueWords("property", line.property)],
+      ["ps_mc_type", fieldValueWords("service", line.service)]];
+    if (!gone) facts.push(["ps_field_amount_cents", money(line.amount_cents)]);
+    facts.push(["ps_rm_by", c.entered_by.name]);
+    if (WHYS.indexOf(c.removal_reason) !== -1) facts.push(["ps_rm_reason", t("ps_rm_why_" + c.removal_reason)]);
+    var card = h("article", { class: "ps-line ps-missing ps-removal" }, [
+      badge(gone ? "ps_rm_gone" : "ps_rm_remove"),
+      opts.person ? h("p", { class: "ps-person", text: line.person_name }) : null,
+      h("dl", { class: "ps-mc" }, facts.map(function (r) { return h("div", null, [h("dt", { text: t(r[0]) }), h("dd", { text: r[1] })]); }))
+    ]);
+    card.appendChild(correctionBox(c, line, opts.act !== false));
+    return card;
   }
 
   /* What Cristy needs at a glance: who, when, where, what and with whom. The notes are in the box under it. */
@@ -671,7 +747,7 @@
     var h = P.h, t = P.t, facts = {};
     line.correction.changes.forEach(function (ch) { facts[ch.field] = ch.new; });
     var card = h("article", { class: "ps-line ps-missing" }, [
-      h("p", { class: "ps-mc-badge" }, [P.icon("alert"), h("span", { text: t("ps_mc_badge") })]),
+      badge("ps_mc_badge"),
       opts.person ? h("p", { class: "ps-person", text: line.person_name }) : null,
       h("dl", { class: "ps-mc" }, [["ps_mc_date", "local_date"], ["ps_mc_unit", "property"], ["ps_mc_type", "service"], ["ps_field_cleaned_with", "cleaned_with"]].map(function (r) {
         return h("div", null, [h("dt", { text: t(r[0]) }), h("dd", { text: fieldValueWords(r[1], facts[r[1]]) })]);
@@ -734,9 +810,9 @@
 
   /* ---- between the supervisor and Cristy (December 23, 2026) ---- */
 
-  var DONE = { approve: "ps_final_msg", "return": "ps_returned_msg", reply: "ps_sent", sup: "ps_sent", reject: "ps_rejected_msg" };
+  var DONE = { approve: "ps_final_msg", "return": "ps_returned_msg", reply: "ps_sent", sup: "ps_sent", reject: "ps_rejected_msg", keep: "ps_rm_kept" };
 
-  /* what: approve, return (Cristy), reply (the supervisor), sup or reject (the supervisor, on a
+  /* what: approve, return, keep (Cristy, on a removal: a no, the clean stays), reply (the supervisor), sup or reject (the supervisor, on a
      correction a cleaner entered before December 23, 2026). */
   function decide(c, what, note, line) {
     if (V.s.acting) return;
@@ -748,14 +824,14 @@
     var action = "pay_correction_final";
     if (what === "reply") action = "pay_correction_reply";
     else if (what === "sup" || what === "reject") { action = "pay_correction_approve"; body.decision = what === "sup" ? "approve" : "reject"; }
-    else { body.decision = what; body.seen_status = c.status; }
+    else { body.decision = what === "keep" ? "reject" : what; body.seen_status = c.status; }
     payCall(action, body).then(function (res) {
       if (!V || !V.s) return;
       V.s.acting = "";
       if (res.ok === true) {
         V.s.box = null;
         delete V.s.notes[c.correction_id];
-        V.s.note = { key: what === "approve" && line && line.kind === MISSING ? "ps_mc_done" : DONE[what], kind: "info" };
+        V.s.note = { key: what !== "approve" || !line ? DONE[what] : line.kind === MISSING ? "ps_mc_done" : line.kind === REMOVE ? "ps_rm_done" : DONE.approve, kind: "info" };
         load();
       } else if (!lockFailure(res)) {
         if (V.s.box) V.s.box.err = errKey(res);
@@ -783,19 +859,19 @@
   /* One note being written on one line: Cristy's note back, the supervisor's reply, or a no. */
   function noteBox(c, line) {
     var h = P.h, t = P.t, b = V.s.box;
-    var min = b.mode === "reject" ? 5 : 2;
+    var min = b.mode === "reject" ? 5 : 2, keep = b.mode === "keep";
     return h("div", { class: "ps-reject" }, [
       noteField("ps-box-" + c.correction_id, t("ps_" + b.mode + "_label"), b.text, function (v) { b.text = v; }),
       b.err ? h("div", { role: "alert" }, P.msgBox("error", "alert", t(b.err))) : null,
       h("div", { class: "ps-decide" }, [
-        button(t(b.mode === "reply" ? "ps_send" : "ps_note_send"), function () {
-          if (b.text.trim().length < min) { b.err = min === 5 ? "ps_err_REASON" : "ps_err_NOTE"; P.render(); return; }
+        button(t(b.mode === "reply" ? "ps_send" : keep ? "ps_rm_keep" : "ps_note_send"), function () {
+          if (b.text.trim().length < min && !(keep && !b.text.trim())) { b.err = min === 5 ? "ps_err_REASON" : "ps_err_NOTE"; P.render(); return; }
           b.err = null;
           decide(c, b.mode, b.text.trim());
         }),
         button(t("pay_cancel"), function () { V.s.box = null; P.render(); }, true)
       ]),
-      b.mode === "reply" ? h("button", { type: "button", class: "link-btn pay-link", on: { click: function () { openForm(line, b.text); } } }, t("ps_reply_facts")) : null
+      b.mode === "reply" && line.kind !== REMOVE ? h("button", { type: "button", class: "link-btn pay-link", on: { click: function () { openForm(line, b.text); } } }, t("ps_reply_facts")) : null
     ]);
   }
 
@@ -810,14 +886,14 @@
   }
 
   /* Every note on the line, oldest first, the same for the supervisor and Cristy. */
-  var KINDS = ["sent", "approved", "returned", "replied", "final", "question"];
+  var KINDS = ["sent", "approved", "returned", "replied", "final", "question", "kept"];
   function thread(c) {
     var h = P.h, t = P.t, L = lang();
     if (!c.thread || !c.thread.length) return null;
     return h("ol", { class: "ps-thread", "aria-label": t("ps_thread") }, c.thread.map(function (n) {
       var kind = KINDS.indexOf(n.kind) !== -1 ? n.kind : "sent";
       return h("li", { class: "ps-note ps-note-" + kind }, [
-        h("p", { class: "ps-corr-meta", text: t("ps_th_" + kind) + " · " + n.name + ", " + momentWords(n.at) }),
+        h("p", { class: "ps-corr-meta", text: t(kind === "final" && c.removes_line_id ? "ps_rm_final" : "ps_th_" + kind) + " · " + n.name + ", " + momentWords(n.at) }),
         h("p", { class: "ps-note-text", text: n.note[L] || n.note.en })
       ]);
     }));
@@ -830,12 +906,12 @@
     var talk = thread(c);
     var out = h("div", { class: cls }, [
       h("p", { class: "ps-corr-status" }, [P.icon(closed || "clock"), h("strong", { text: c.words[L] })]),
-      line.kind === MISSING ? null : changeList(c.changes),
+      line.kind === MISSING || c.removes_line_id ? null : changeList(c.changes),
       talk,
       !talk && c.reason ? h("p", { class: "ps-corr-meta", text: t("ps_rev_reason", { reason: c.reason }) }) : null,
       !talk && c.entered_by ? h("p", { class: "ps-corr-meta", text: t("ps_rev_entered", { name: c.entered_by.name, date: momentWords(c.entered_by.at) }) }) : null,
       !talk && c.supervisor_approval ? h("p", { class: "ps-corr-meta", text: t("ps_rev_sup", { name: c.supervisor_approval.name, date: momentWords(c.supervisor_approval.at) }) }) : null,
-      c.rejection ? h("p", { class: "ps-corr-meta", text: t(c.rejection.reason ? "ps_rev_rejected" : "ps_rev_rejected_by", { name: c.rejection.name, reason: c.rejection.reason }) }) : null,
+      c.rejection ? h("p", { class: "ps-corr-meta", text: t(c.rejection.reason && !talk ? "ps_rev_rejected" : "ps_rev_rejected_by", { name: c.rejection.name, reason: c.rejection.reason }) }) : null,
       c.fix && c.fix.changes.length ? h("div", { class: "ps-fix" }, [h("strong", { text: t("ps_fix") }), changeList(c.fix.changes)]) : null,
       c.fix && c.fix.note && c.fix.note[L] ? h("p", { class: "ps-corr-meta", text: c.fix.note[L] }) : null
     ]);
@@ -845,10 +921,11 @@
     var id = c.correction_id, btns = [];
     if (line.can_reply) btns.push(button(t("ps_reply"), function () { openBox(c, "reply"); }));
     else if (line.can_approve && V.s.role === "owner") {
-      out.appendChild(noteField("ps-final-" + id, t("ps_final_note"), V.s.notes[id] || "", function (v) { V.s.notes[id] = v; },
-        t(line.kind === MISSING ? "ps_mc_note_help" : "ps_final_note_help")));
+      out.appendChild(noteField("ps-final-" + id, t(line.kind === REMOVE ? "ps_rm_note" : "ps_final_note"), V.s.notes[id] || "", function (v) { V.s.notes[id] = v; },
+        t(line.kind === MISSING ? "ps_mc_note_help" : line.kind === REMOVE ? "ps_rm_note_help" : "ps_final_note_help")));
       btns.push(button(t("ps_final_approve"), function () { decide(c, "approve", (V.s.notes[id] || "").trim(), line); }));
       if (line.can_return) btns.push(button(t("ps_return"), function () { openBox(c, "return"); }, true));
+      if (line.kind === REMOVE) btns.push(button(t("ps_rm_keep"), function () { openBox(c, "keep"); }, true));
     } else if (line.can_approve) {
       btns.push(button(t("ps_approve"), function () { decide(c, "sup"); }), button(t("ps_reject"), function () { openBox(c, "reject"); }, true));
     }
@@ -862,6 +939,7 @@
     var h = P.h, t = P.t, L = lang();
     opts = opts || {};
     if (line.kind === MISSING && line.correction) return missingCard(line, opts);
+    if (line.kind === REMOVE && line.correction) return removalCard(line, opts);
     var red = line.red === true;
     var check = line.flag && line.flag.level === "check";
     var cls = "ps-line" + (red ? " ps-red" : check ? " ps-check" : "") + (line.on_hold ? " ps-held" : "");
@@ -898,12 +976,23 @@
     ]);
     if (opts.compact) return card;
     if (line.correction) card.appendChild(correctionBox(line.correction, line, opts.act !== false));
+    // A removal is answered on its own card. Here it only shows, with its notes for whoever is sent them.
+    var rm = line.removal;
+    if (rm) {
+      if (rm.waiting_for === "owner") card.appendChild(badge("ps_rm_pending"));
+      card.appendChild(rm.thread && rm.thread.length ? correctionBox(rm, line, false) : h("p", { class: "ps-meta", text: rm.words[L] }));
+    }
     // Only a supervisor or Cristy corrects a line. The backend refuses everybody else too.
     if (line.can_correct && (V.s.role === "supervisor" || V.s.role === "owner")) {
       card.appendChild(h("button", {
         type: "button", class: "btn btn-secondary ps-wrong",
         on: { click: function () { openForm(line); } }
       }, [P.icon("survey"), h("span", { text: t("ps_edit") })]));
+    }
+    // The backend says on which lines (their own team, a period not paid yet), and checks it again.
+    if (opts.remove && line.can_remove === true && (V.s.role === "supervisor" || V.s.role === "owner")) {
+      card.appendChild(h("button", { type: "button", class: "btn btn-secondary ps-wrong ps-rm", on: { click: function () { openRemove(line); } } },
+        [P.icon("close"), h("span", { text: t("ps_rm_remove") })]));
     }
     return card;
   }
@@ -1014,8 +1103,9 @@
           type: "button", class: "btn btn-primary ps-personbtn ps-mc-add", on: { click: function () { openAdd(g); } }
         }, t("ps_mc_add")));
       }
-      mine = (rv.missing_cleans || []).filter(function (l) { return l.person_id === g.person_id; }).concat(mine);
-      card.appendChild(h("div", { class: "ps-lines ps-personlines" }, mine.map(function (l) { return lineCard(l, { act: !needsMe(rv, l) }); })));
+      mine = (rv.missing_cleans || []).filter(function (l) { return l.person_id === g.person_id; }).concat(mine,
+        (rv.removals || []).filter(function (l) { return l.person_id === g.person_id && l.correction.status === "owner_approved"; }));
+      card.appendChild(h("div", { class: "ps-lines ps-personlines" }, mine.map(function (l) { return lineCard(l, { act: !needsMe(rv, l), remove: true }); })));
     }
     return card;
   }
@@ -1051,7 +1141,7 @@
   function auditList(c) {
     var h = P.h, t = P.t;
     return h("ol", { class: "ps-audit" }, c.audit.map(function (a) {
-      var fact = a.field && a.field !== "reason_only" && a.field !== MISSING;
+      var fact = a.field && a.field !== "reason_only" && a.field !== MISSING && a.field !== REMOVE;
       // A missing clean had no values before: its facts are only said.
       var what = fact && !a.old && c.audit[0].field === MISSING ? t("ps_field_" + a.field) + ": " + fieldValueWords(a.field, a.new) : fact ? t("ps_audit_change", { field: t("ps_field_" + a.field), old: fieldValueWords(a.field, a.old), new: fieldValueWords(a.field, a.new) }) : "";
       return h("li", null, [
@@ -1066,7 +1156,7 @@
   function finalView() {
     var h = P.h, t = P.t, rv = V.s.review;
     var byLine = {};
-    rv.lines.concat(rv.missing_cleans || []).forEach(function (l) { byLine[l.line_id] = l; });
+    rv.lines.concat(rv.missing_cleans || [], rv.removals || []).forEach(function (l) { byLine[l.line_id] = l; });
     // Every region and every period: what waits for her, then what she sent back.
     var all = (rv.queue || rv.lines).filter(function (l) { return l.correction && l.can_approve; });
     var back = all.filter(function (l) { return l.correction.status === "returned"; });
@@ -1080,7 +1170,7 @@
       var l = byLine[c.line_id];
       out.push(h("section", { class: "ps-auditcard" }, [
         h("p", { class: "ps-person", text: c.person_name + (l ? " · " + dayWords(l.date) + " · " + (l.property || "") : "") }),
-        h("p", { class: "ps-corr-meta", text: (l && l.kind === MISSING ? t("ps_mc_badge") + " · " : "") + c.correction_id }),
+        h("p", { class: "ps-corr-meta", text: (l && l.kind === MISSING ? t("ps_mc_badge") + " · " : l && l.kind === REMOVE ? t("ps_rm_remove") + " · " : "") + c.correction_id }),
         auditList(c)
       ]));
     });
@@ -1089,7 +1179,7 @@
 
   function statements() {
     var h = P.h, t = P.t, s = V.s;
-    if (s.form) return s.form.missing ? addView() : formView();
+    if (s.form) return s.form.missing ? addView() : s.form.remove ? removeView() : formView();
     var out = [];
     if (s.note) out.push(h("div", { role: s.note.kind === "error" ? "alert" : "status" }, P.msgBox(s.note.kind === "error" ? "error" : "info", s.note.kind === "error" ? "alert" : "check", t(s.note.key))));
     var owner = !!(s.review && s.role === "owner");
