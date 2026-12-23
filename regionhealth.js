@@ -14,19 +14,43 @@
 
   /* As config/region_health_rules.json (tests/test_region_health.py). Only the legend reads them. */
   var RULES = { window: 7, green: 80, yellow: 60, tight: 10,
-    levers: { guest: [6, 40], recleans: [8, 40], complaints: [10, 40] } };
+    levers: { guest: [6, 40], recleans: [8, 40], complaints: [10, 40], inspections: [5, 30] } };
 
-  /* The built in sample (config/region_health_sample.json), as in the backend and the mock. */
-  var SAMPLE = /* SAMPLE START */[
-{"region":"Jacksonville","region_key":"jacksonville","score":86,"color":"green","staffing_status":"ok","open_spots":0,"staffing_note":"","guest_issues":1,"recleans":1,"complaints":0,"lever_staffing":0,"lever_guest":6,"lever_recleans":8,"lever_complaints":0,"path_en":["Stay fully staffed","Close out 1 open reclean and confirm it with a photo inspection","Keep client complaints at zero","Reach out to the guest who was unhappy and log the fix"],"path_es":["Mantén el equipo completo","Cierra 1 relimpieza pendiente y confírmala con una inspección con fotos","Mantén en cero las quejas de clientes","Comunícate con 1 huésped que no quedó conforme y registra la solución"],"updated_at":"2026-12-21T12:00:00Z","window_days":7,"source":"sample"},
-{"region":"St. Augustine","region_key":"st_augustine","score":100,"color":"green","staffing_status":"ok","open_spots":0,"staffing_note":"","guest_issues":0,"recleans":0,"complaints":0,"lever_staffing":0,"lever_guest":0,"lever_recleans":0,"lever_complaints":0,"path_en":["Stay fully staffed","Keep recleans at zero this week","Keep client complaints at zero","Do a final walkthrough before you leave so every guest is happy"],"path_es":["Mantén el equipo completo","Mantén las relimpiezas en cero esta semana","Mantén en cero las quejas de clientes","Haz un recorrido final antes de salir para que cada huésped quede feliz"],"updated_at":"2026-12-21T12:00:00Z","window_days":7,"source":"sample"},
-{"region":"South Florida","region_key":"south_florida","score":79,"color":"yellow","staffing_status":"tight","open_spots":1,"staffing_note":"One cleaner out this week","guest_issues":0,"recleans":0,"complaints":1,"lever_staffing":11,"lever_guest":0,"lever_recleans":0,"lever_complaints":10,"path_en":["Add 1 backup cleaner so the schedule is not tight (tight staffing keeps the region out of Green)","Follow up with the client on 1 complaint within 24 hours"],"path_es":["Suma 1 persona de respaldo para que el horario no quede justo (con personal justo la región no llega a Verde)","Da seguimiento a 1 queja de cliente en menos de 24 horas"],"updated_at":"2026-12-21T12:00:00Z","window_days":7,"source":"sample"},
-{"region":"Memphis","region_key":"memphis","score":49,"color":"red","staffing_status":"understaffed","open_spots":2,"staffing_note":"Two open spots since the holidays","guest_issues":0,"recleans":1,"complaints":0,"lever_staffing":43,"lever_guest":0,"lever_recleans":8,"lever_complaints":0,"path_en":["Fill 2 open cleaner spots (understaffed turns the region Red)","Close out 1 open reclean and confirm it with a photo inspection"],"path_es":["Cubre 2 puestos de limpieza abiertos (la falta de personal pone la región en Rojo)","Cierra 1 relimpieza pendiente y confírmala con una inspección con fotos"],"updated_at":"2026-12-21T12:00:00Z","window_days":7,"source":"sample"},
-{"region":"Athens","region_key":"athens","score":70,"color":"yellow","staffing_status":"ok","open_spots":0,"staffing_note":"","guest_issues":2,"recleans":1,"complaints":1,"lever_staffing":0,"lever_guest":12,"lever_recleans":8,"lever_complaints":10,"path_en":["Follow up with the client on 1 complaint within 24 hours","Close out 1 open reclean and confirm it with a photo inspection","Reach out to the 2 guests who were unhappy and log the fix","Keep new issues at zero so the score climbs 10 points back to Green (80 or more)"],"path_es":["Da seguimiento a 1 queja de cliente en menos de 24 horas","Cierra 1 relimpieza pendiente y confírmala con una inspección con fotos","Comunícate con 2 huéspedes que no quedaron conformes y registra la solución","Mantén en cero los problemas nuevos para que el puntaje suba 10 puntos hasta Verde (80 o más)"],"updated_at":"2026-12-21T12:00:00Z","window_days":7,"source":"sample"},
-{"region":"California","region_key":"california","score":50,"color":"red","staffing_status":"ok","open_spots":0,"staffing_note":"","guest_issues":1,"recleans":3,"complaints":2,"lever_staffing":0,"lever_guest":6,"lever_recleans":24,"lever_complaints":20,"path_en":["Follow up with the client on 2 complaints within 24 hours","Close out 3 open recleans and confirm each with a photo inspection","Reach out to the guest who was unhappy and log the fix","Keep new issues at zero so the score climbs 30 points back to Green (80 or more)"],"path_es":["Da seguimiento a 2 quejas de clientes en menos de 24 horas","Cierra 3 relimpiezas pendientes y confirma cada una con una inspección con fotos","Comunícate con 1 huésped que no quedó conforme y registra la solución","Mantén en cero los problemas nuevos para que el puntaje suba 30 puntos hasta Verde (80 o más)"],"updated_at":"2026-12-21T12:00:00Z","window_days":7,"source":"sample"},
-{"region":"Hawaii","region_key":"hawaii","score":100,"color":"green","staffing_status":"unknown","open_spots":0,"staffing_note":"","guest_issues":0,"recleans":0,"complaints":0,"lever_staffing":0,"lever_guest":0,"lever_recleans":0,"lever_complaints":0,"path_en":["Tell the office how staffed the region is this week","Keep recleans at zero this week","Keep client complaints at zero","Do a final walkthrough before you leave so every guest is happy"],"path_es":["Avísale a la oficina cómo está el personal de la región esta semana","Mantén las relimpiezas en cero esta semana","Mantén en cero las quejas de clientes","Haz un recorrido final antes de salir para que cada huésped quede feliz"],"updated_at":"2026-12-21T12:00:00Z","window_days":7,"source":"sample"},
-{"region":"Arizona","region_key":"arizona","score":82,"color":"green","staffing_status":"ok","open_spots":0,"staffing_note":"","guest_issues":0,"recleans":1,"complaints":1,"lever_staffing":0,"lever_guest":0,"lever_recleans":8,"lever_complaints":10,"path_en":["Stay fully staffed","Close out 1 open reclean and confirm it with a photo inspection","Follow up with the client on 1 complaint within 24 hours","Do a final walkthrough before you leave so every guest is happy"],"path_es":["Mantén el equipo completo","Cierra 1 relimpieza pendiente y confírmala con una inspección con fotos","Da seguimiento a 1 queja de cliente en menos de 24 horas","Haz un recorrido final antes de salir para que cada huésped quede feliz"],"updated_at":"2026-12-21T12:00:00Z","window_days":7,"source":"sample"}
-]/* SAMPLE END */;
+  /* The built in sample (config/region_health_sample.json): zeros, blanks and colors left out, each step once. */
+  var SAMPLE = /* SAMPLE START */{"steps":[
+["Stay fully staffed","Mantén el equipo completo"],
+["Close out 1 open reclean and confirm it with a photo inspection","Cierra 1 relimpieza pendiente y confírmala con una inspección con fotos"],
+["Keep client complaints at zero","Mantén en cero las quejas de clientes"],
+["Reach out to the guest who was unhappy and log the fix","Comunícate con 1 huésped que no quedó conforme y registra la solución"],
+["Keep every scheduled inspection completed in Breezeway","Mantén completas todas las inspecciones programadas en Breezeway"],
+["Keep recleans at zero this week","Mantén las relimpiezas en cero esta semana"],
+["Do a final walkthrough before you leave so every guest is happy","Haz un recorrido final antes de salir para que cada huésped quede feliz"],
+["Add 1 backup cleaner so the schedule is not tight (tight staffing keeps the region out of Green)","Suma 1 persona de respaldo para que el horario no quede justo (con personal justo la región no llega a Verde)"],
+["Follow up with the client on 1 complaint within 24 hours","Da seguimiento a 1 queja de cliente en menos de 24 horas"],
+["Fill 2 open cleaner spots (understaffed turns the region Red)","Cubre 2 puestos de limpieza abiertos (la falta de personal pone la región en Rojo)"],
+["Reach out to the 2 guests who were unhappy and log the fix","Comunícate con 2 huéspedes que no quedaron conformes y registra la solución"],
+["Keep new issues at zero so the score climbs 10 points back to Green (80 or more)","Mantén en cero los problemas nuevos para que el puntaje suba 10 puntos hasta Verde (80 o más)"],
+["Complete the 2 missed inspections in Breezeway","Completa las 2 inspecciones pendientes en Breezeway"],
+["Follow up with the client on 2 complaints within 24 hours","Da seguimiento a 2 quejas de clientes en menos de 24 horas"],
+["Close out 3 open recleans and confirm each with a photo inspection","Cierra 3 relimpiezas pendientes y confirma cada una con una inspección con fotos"],
+["Keep new issues at zero so the score climbs 40 points back to Green (80 or more)","Mantén en cero los problemas nuevos para que el puntaje suba 40 puntos hasta Verde (80 o más)"],
+["Tell the office how staffed the region is this week","Avísale a la oficina cómo está el personal de la región esta semana"]
+],"regions":[
+{"region":"Jacksonville","score":86,"staffing_status":"ok","guest_issues":1,"recleans":1,"lever_guest":6,"lever_recleans":8,"inspections_completed":18,"inspections_total":18,"path":[0,1,2,3,4]},
+{"region":"St. Augustine","score":100,"staffing_status":"ok","inspections_completed":12,"inspections_total":12,"path":[0,5,2,6,4]},
+{"region":"South Florida","score":79,"staffing_status":"tight","open_spots":1,"staffing_note":"One cleaner out this week","complaints":1,"lever_staffing":11,"lever_complaints":10,"path":[7,8]},
+{"region":"Memphis","score":49,"staffing_status":"understaffed","open_spots":2,"staffing_note":"Two open spots since the holidays","recleans":1,"lever_staffing":43,"lever_recleans":8,"inspections_completed":9,"inspections_total":9,"path":[9,1,4]},
+{"region":"Athens","score":70,"staffing_status":"ok","guest_issues":2,"recleans":1,"complaints":1,"lever_guest":12,"lever_recleans":8,"lever_complaints":10,"path":[8,1,10,11]},
+{"region":"California","score":40,"staffing_status":"ok","guest_issues":1,"recleans":3,"complaints":2,"lever_guest":6,"lever_recleans":24,"lever_complaints":20,"inspections_completed":10,"inspections_total":12,"lever_inspections":10,"path":[12,13,14,3,15]},
+{"region":"Hawaii","score":100,"staffing_status":"unknown","path":[16,5,2,6]},
+{"region":"Arizona","score":82,"staffing_status":"ok","recleans":1,"complaints":1,"lever_recleans":8,"lever_complaints":10,"path":[0,1,8,6]}
+]}/* SAMPLE END */;
+  SAMPLE = SAMPLE.regions.map(function (r) {
+    [0, 1].forEach(function (l) { r[l ? "path_es" : "path_en"] = r.path.map(function (n) { return SAMPLE.steps[n][l]; }); });
+    r.region_key = r.region.toLowerCase().replace(/[^a-z]+/g, "_");
+    r.updated_at = "2026-12-21T12:00:00Z"; r.window_days = 7; r.source = "sample";
+    return r;
+  });
 
   function t(key, vars) { return P.t(key, vars); }
   function el(tag, attrs, kids) { return P.h(tag, attrs, kids); }
@@ -37,6 +61,7 @@
     if (!isFinite(n)) return fallback;
     return Math.max(lo, Math.min(hi, Math.round(n)));
   }
+  function whole(v) { return /^\d{1,4}$/.test(str(v)) ? +v : null; }
   function items(v) {
     var list = Array.isArray(v) ? v : str(v, 4000).split("|");
     return list.map(function (s) { return str(s); }).filter(Boolean).slice(0, 8);
@@ -77,6 +102,7 @@
     var color = COLORS.indexOf(r.color) >= 0 ? r.color : score >= RULES.green ? "green" : score >= RULES.yellow ? "yellow" : "red";
     if (staffing === "understaffed") { color = "red"; score = Math.min(score, 49); }
     else if (staffing === "tight" && color === "green") { color = "yellow"; score = Math.min(score, RULES.green - 1); }
+    var done = whole(r.inspections_completed), total = whole(r.inspections_total);
     return {
       region: name,
       key: str(r.region_key, 40).replace(/[^a-z0-9_]/g, "") || "region",
@@ -92,8 +118,11 @@
         staffing: num(r.lever_staffing, 0, 100, 0),
         guest: num(r.lever_guest, 0, 100, 0),
         recleans: num(r.lever_recleans, 0, 100, 0),
-        complaints: num(r.lever_complaints, 0, 100, 0)
+        complaints: num(r.lever_complaints, 0, 100, 0),
+        inspections: num(r.lever_inspections, 0, 100, 0)
       },
+      // null: not reported yet, which is never drawn as 0 of 0.
+      insp: done === null || total === null ? null : { done: Math.min(done, total), total: total, missed: Math.max(0, total - done) },
       path_en: items(r.path_en),
       path_es: items(r.path_es),
       updated: str(r.updated_at, 40),
@@ -228,6 +257,22 @@
 
   function issueTone(taken) { return taken === 0 ? "ok" : taken >= 20 ? "bad" : "warn"; }
 
+  function inspLever(r) {
+    var i = r.insp, off = i ? r.lv.inspections : 0;
+    return lever("inspections", !i ? t("rh_insp_none") : !i.total ? t("rh_insp_0") : t(i.total === 1 ? "rh_insp_1" : "rh_insp_n", { c: i.done, n: i.total }),
+      off, !i ? "none" : i.missed && !off ? "warn" : issueTone(off), 30);
+  }
+
+  /* The sheet's steps, plus the inspection step when they have none: missed goes after staffing, else last. */
+  function stepsOf(r) {
+    var es = lang() === "es" && (r.path_es.length || !r.path_en.length), list = (es ? r.path_es : r.path_en).slice(), i = r.insp;
+    if (!i || !i.total || /breezeway|missed inspection|inspecci\S+ pendiente/i.test(list.join(" "))) return list;
+    var key = i.missed > 1 ? "rh_do_n" : "rh_do_" + i.missed;
+    var step = root.CCC_I18N.t(es ? "es" : "en", key, { n: i.missed });
+    list.splice(!i.missed ? list.length : r.color === "green" || /tight|under|unknown/.test(r.staffing) ? 1 : 0, 0, step);
+    return list;
+  }
+
   function levers(r) {
     var staffTone = { ok: "ok", staffed: "ok", overstaffed: "ok", tight: "warn", understaffed: "bad", unknown: "none" }[r.staffing];
     var staffVal = t("rh_st_" + r.staffing);
@@ -241,7 +286,8 @@
         lever("staffing", staffVal, r.lv.staffing, staffTone, 51),
         lever("guest", count(r.guest), r.lv.guest, issueTone(r.lv.guest)),
         lever("recleans", count(r.recleans), r.lv.recleans, issueTone(r.lv.recleans)),
-        lever("complaints", count(r.complaints), r.lv.complaints, issueTone(r.lv.complaints))
+        lever("complaints", count(r.complaints), r.lv.complaints, issueTone(r.lv.complaints)),
+        inspLever(r)
       ]),
       flag ? el("p", { class: "rh-flag rh-t-" + flag[0] }, [shape(flag[0] === "bad" ? "red" : "yellow"), el("span", { text: t(flag[1]) })]) : null,
       r.note ? el("p", { class: "rh-note", text: r.note }) : null
@@ -294,7 +340,7 @@
       el("h2", { id: "rh-path-h", class: "rh-h2", text: t("rh_path_title") }),
       el("p", { class: "rh-muted", text: t("rh_path_sub") }),
       el("ol", { class: "rh-path-list" }, list.map(function (r) {
-        var steps = lang() === "es" && r.path_es.length ? r.path_es : r.path_en;
+        var steps = stepsOf(r);
         return el("li", { class: "rh-step rh-c-" + r.color, "data-region": r.key }, [
           el("div", { class: "rh-step-head" }, [
             el("h3", { class: "rh-step-name", text: r.region }),
@@ -321,9 +367,9 @@
         row("red", t("rh_legend_red", { y: d.yellow }))
       ]),
       el("p", { text: t("rh_legend_start", { n: d.window }) }),
-      el("ul", { class: "rh-leg-levers" }, ["guest", "recleans", "complaints"].map(function (k) {
+      el("ul", { class: "rh-leg-levers" }, ["guest", "recleans", "complaints", "inspections"].map(function (k) {
         return el("li", null, [el("strong", { text: t("rh_lv_" + k) + ": " }),
-          el("span", { text: t("rh_legend_lever", { per: RULES.levers[k][0], max: RULES.levers[k][1] }) })]);
+          el("span", { text: t(k === "inspections" ? "rh_legend_insp" : "rh_legend_lever", { per: RULES.levers[k][0], max: RULES.levers[k][1] }) })]);
       }).concat([
         el("li", null, [el("strong", { text: t("rh_lv_staffing") + ": " }), el("span", { text: t("rh_legend_tight", { n: RULES.tight }) + " " + t("rh_legend_under") })])
       ])),
@@ -443,12 +489,7 @@
       return screen();
     },
     reset: function () { V = null; },
-    /* For tests/web/regionhealth.html: what was drawn, never anything about a person. */
-    sample: function () { return SAMPLE.slice(); },
-    debug: function () {
-      var d = V && V.data;
-      return d ? { regions: d.regions.length, sample: d.sample, offline: V.offline,
-        colors: d.regions.map(function (r) { return r.color; }) } : null;
-    }
+    /* For tests/web/regionhealth.html. */
+    sample: function () { return SAMPLE.slice(); }
   };
 })(window);

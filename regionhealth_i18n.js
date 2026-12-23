@@ -29,12 +29,20 @@
     ["rh_of_100", "of 100", "de 100"],
     ["rh_gauge_label", "{region}: score {score} of 100, {color}", "{region}: puntaje {score} de 100, {color}"],
 
-    // The four levers.
+    // The five levers.
     ["rh_levers", "What sets the color", "Qué define el color"],
     ["rh_lv_staffing", "Staffing", "Personal"],
     ["rh_lv_guest", "Guest satisfaction", "Satisfacción de huéspedes"],
     ["rh_lv_recleans", "Recleans", "Relimpiezas"],
     ["rh_lv_complaints", "Client complaints", "Quejas de clientes"],
+    ["rh_lv_inspections", "Inspections Completed", "Inspecciones Completadas"],
+    ["rh_insp_n", "{c} of {n} completed", "{c} de {n} completadas"],
+    ["rh_insp_1", "{c} of 1 completed", "{c} de 1 completada"],
+    ["rh_insp_0", "None scheduled", "Ninguna programada"],
+    ["rh_insp_none", "Not reported yet", "Aún no reportado"],
+    ["rh_do_n", "Complete the {n} missed inspections in Breezeway", "Completa las {n} inspecciones pendientes en Breezeway"],
+    ["rh_do_1", "Complete the 1 missed inspection in Breezeway", "Completa 1 inspección pendiente en Breezeway"],
+    ["rh_do_0", "Keep every scheduled inspection completed in Breezeway", "Mantén completas todas las inspecciones programadas en Breezeway"],
     ["rh_st_ok", "Fully staffed", "Personal completo"],
     ["rh_st_tight", "Tight", "Personal justo"],
     ["rh_st_understaffed", "Understaffed", "Falta personal"],
@@ -77,13 +85,14 @@
     ["rh_legend_start", "Every region starts at 100 for the last {n} days. Each lever takes points away:",
       "Cada región empieza en 100 por los últimos {n} días. Cada factor resta puntos:"],
     ["rh_legend_lever", "{per} points for each one, up to {max}", "{per} puntos por cada caso, hasta {max}"],
+    ["rh_legend_insp", "{per} points for each one missed, up to {max}", "{per} puntos por cada una sin completar, hasta {max}"],
     ["rh_legend_tight", "Tight staffing takes {n} points, and the region cannot be Green.",
       "El personal justo resta {n} puntos, y la región no puede estar en Verde."],
     ["rh_legend_under", "Understaffed makes the region Red, whatever the rest says.",
       "La falta de personal pone la región en Rojo, sin importar lo demás."],
     ["rh_legend_slack",
-      "Every day the office scan reads the team's Slack channels for unhappy guests, recleans and client complaints. Old reports drop off after {n} days.",
-      "Cada día, el escaneo de la oficina revisa los canales de Slack del equipo en busca de huéspedes inconformes, relimpiezas y quejas de clientes. Los reportes viejos salen después de {n} días."]
+      "Every day the office scan reads the team's Slack channels for unhappy guests, recleans and client complaints. Inspections come from Breezeway. Old reports drop off after {n} days.",
+      "Cada día, el escaneo de la oficina revisa los canales de Slack del equipo en busca de huéspedes inconformes, relimpiezas y quejas de clientes. Las inspecciones vienen de Breezeway. Los reportes viejos salen después de {n} días."]
   ];
 
   var strings = root.CCC_I18N && root.CCC_I18N.strings;

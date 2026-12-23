@@ -38,7 +38,7 @@ html[data-screen="regionhealth"] .topbar-inner { max-width: 1120px; }
 .rh-wait { display: grid; gap: 14px; }
 .rh-skel { height: 260px; }
 
-/* ---- Shapes ---- */
+/* Shapes */
 .rh-shape { width: 18px; height: 18px; flex: none; }
 .rh-c-green .rh-shape, .rh-shape.rh-c-green { fill: var(--rh-green); }
 .rh-c-yellow .rh-shape { fill: var(--rh-yellow); }
@@ -55,7 +55,7 @@ html[data-screen="regionhealth"] .topbar-inner { max-width: 1120px; }
 .rh-badge.rh-c-yellow { background: var(--rh-yellow-bg); color: var(--rh-yellow-text); }
 .rh-badge.rh-c-red { background: var(--rh-red-bg); color: var(--rh-red-text); }
 
-/* ---- The summary strip ---- */
+/* The summary strip */
 .rh-summary { list-style: none; margin: 0 0 18px; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .rh-sum {
   display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 10px; align-items: center;
@@ -74,7 +74,7 @@ html[data-screen="regionhealth"] .topbar-inner { max-width: 1120px; }
   .rh-sum-n { font-size: 24px; }
 }
 
-/* ---- The cards ---- */
+/* The cards */
 .rh-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr; gap: 14px; }
 @media (min-width: 640px) { .rh-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (min-width: 1000px) { .rh-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
@@ -90,7 +90,7 @@ html[data-screen="regionhealth"] .topbar-inner { max-width: 1120px; }
 .rh-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .rh-name { font-size: 20px; margin: 0; }
 
-/* ---- The gauge ---- */
+/* The gauge */
 .rh-gauge { margin: 8px auto 4px; max-width: 290px; text-align: center; }
 .rh-gauge-svg { display: block; width: 100%; height: auto; overflow: visible; }
 .rh-track { fill: none; stroke: var(--rh-track); stroke-width: 26; }
@@ -110,7 +110,7 @@ html[data-screen="regionhealth"] .topbar-inner { max-width: 1120px; }
 .rh-score-n { font-size: 40px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
 .rh-score-of { color: var(--muted); font-weight: 600; }
 
-/* ---- The levers ---- */
+/* The levers */
 .rh-levers-wrap { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px; }
 .rh-levers-h { font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0 0 8px; }
 .rh-levers { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
@@ -138,7 +138,7 @@ html[data-screen="regionhealth"] .topbar-inner { max-width: 1120px; }
 .rh-flag.rh-t-warn .rh-shape { fill: var(--rh-yellow); }
 .rh-note { margin: 8px 0 0; color: var(--muted); font-size: 14px; font-style: italic; }
 
-/* ---- Path to Green, legend ---- */
+/* Path to Green, legend */
 .rh-lower { display: grid; gap: 22px; margin-top: 26px; }
 @media (min-width: 1000px) { .rh-lower { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: start; } }
 .rh-path-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
@@ -185,13 +185,8 @@ html[data-screen="regionhealth"] body {
   background-repeat: no-repeat, no-repeat, repeat, no-repeat;
   background-attachment: fixed, fixed, fixed, fixed;
 }
-html[data-screen="regionhealth"] .rh .back-btn,
-html[data-screen="regionhealth"] .rh .page-head h1,
-html[data-screen="regionhealth"] .rh-path > .rh-h2,
-html[data-screen="regionhealth"] .rh-regions > .rh-h2 { color: #F4F3FB; }
-html[data-screen="regionhealth"] .rh-sub,
-html[data-screen="regionhealth"] .rh-path > .rh-muted,
-html[data-screen="regionhealth"] .rh > .rh-muted { color: #CBC8E6; }
+html[data-screen="regionhealth"] :is(.rh .back-btn, .rh .page-head h1, .rh-path > .rh-h2, .rh-regions > .rh-h2) { color: #F4F3FB; }
+html[data-screen="regionhealth"] :is(.rh-sub, .rh-path > .rh-muted, .rh > .rh-muted) { color: #CBC8E6; }
 /* Chips and cards lift off the dark page. */
 html[data-screen="regionhealth"] .rh-chip { background: rgba(255, 255, 255, 0.07); border-color: rgba(255, 255, 255, 0.16); color: #DCD9F2; }
 html[data-screen="regionhealth"] .rh-chip-sample { background: #3B2837; color: #FFD2BD; border-color: transparent; }
