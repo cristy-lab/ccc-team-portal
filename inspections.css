@@ -1,0 +1,40 @@
+/* CCC Team Portal Inspections, lazily loaded with inspections.js and inspections_i18n.js.
+   The colours come from the app's own variables, so dark mode follows the phone. */
+
+.in { padding-bottom: 24px; }
+.in-sec { margin: 26px 0 0; }
+.in-h2 { margin: 0 0 12px; font: 700 1.3125rem/1.25 var(--serif); }
+.in-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+
+.in-card {
+  min-width: 0; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm);
+}
+.in-card.is-in_progress { border: 2px solid var(--blue); }
+.in-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.in-day { font-weight: 700; }
+.in-pill { padding: 3px 12px; border-radius: 999px; background: var(--gray-tint); color: var(--text); font-size: 0.9375rem; font-weight: 700; }
+.in-pill.is-in_progress { background: var(--blue-tint); }
+.in-pill.is-completed { background: var(--success-bg); color: var(--success-text); }
+.in-name { margin: 8px 0 0; font-size: 1.1875rem; line-height: 1.3; overflow-wrap: anywhere; }
+
+.in-facts { display: grid; gap: 8px; margin: 10px 0 0; }
+.in-row { min-width: 0; }
+.in-facts dt { color: var(--muted); font-size: 0.9375rem; }
+.in-facts dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.in-link { margin-top: 14px; }
+.in-none { margin: 12px 0 0; color: var(--muted); }
+
+.in-empty { margin-top: 20px; padding: 28px 20px; border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-sm); text-align: center; }
+.in-empty svg { width: 40px; height: 40px; margin-bottom: 8px; color: var(--success-text); }
+.in-empty p { margin: 0; color: var(--muted); }
+
+.in-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-top: 16px; }
+.in-field { display: grid; gap: 4px; min-width: 0; }
+.in-label { font-size: 0.9375rem; font-weight: 700; }
+.in-select {
+  width: 100%; min-width: 0; min-height: 48px; padding: 0 12px; border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font: 600 1rem var(--sans);
+}
+.in-select:focus-visible, .in-link:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.in-again { margin-top: 22px; }

@@ -1,0 +1,53 @@
+/* CCC Team Portal Inspections strings, lazily loaded with inspections.js and inspections.css.
+ * Contract: docs/API.md section 24.
+ *
+ * Fetched only by a supervisor, the office and the owner when they open the Inspections tile. Copy rules,
+ * the same as web/i18n.js: no em dash, no en dash, and no hyphen used as a dash. New Spanish copy uses
+ * tú. tests/web/inspections.html checks both languages.
+ */
+(function (root) {
+  "use strict";
+
+  var ROWS = [
+    ["in_sub", "Yours for today and tomorrow.", "Las tuyas de hoy y de mañana."],
+    ["in_sub_all", "Every region, today and tomorrow.", "Todas las regiones, hoy y mañana."],
+    ["in_today", "Today", "Hoy"],
+    ["in_tomorrow", "Tomorrow", "Mañana"],
+    ["in_today_none", "No inspections today.", "Hoy no hay inspecciones."],
+    ["in_tomorrow_none", "No inspections tomorrow yet.", "Mañana todavía no hay inspecciones."],
+    ["in_unit", "Unit", "Unidad"],
+    ["in_region", "Region", "Región"],
+    ["in_supervisor", "Supervisor", "Supervisor"],
+    ["in_unassigned", "Not assigned", "Sin asignar"],
+    ["in_window", "Same day window", "Horario del mismo día"],
+    ["in_window_v", "{a} start, {b} latest start", "Inicio {a}, a más tardar {b}"],
+    ["in_time", "Scheduled time", "Hora programada"],
+    ["in_st_scheduled", "Scheduled", "Programada"],
+    ["in_st_in_progress", "In progress", "En curso"],
+    ["in_st_completed", "Completed", "Completada"],
+    ["in_open", "Open in Breezeway", "Abrir en Breezeway"],
+    ["in_no_link", "This one has no Breezeway link yet.", "Esta todavía no tiene enlace de Breezeway."],
+    ["in_empty_title", "You are all clear", "No tienes pendientes"],
+    ["in_empty", "You have no inspections assigned for today or tomorrow. The list updates every evening.",
+      "No tienes inspecciones asignadas para hoy ni para mañana. La lista se actualiza cada noche."],
+    ["in_empty_all_title", "Nothing to show", "Nada que mostrar"],
+    ["in_empty_all", "There are no inspections for today or tomorrow with this choice.",
+      "No hay inspecciones para hoy ni para mañana con esta selección."],
+    ["in_f_region", "Filter by region", "Filtrar por región"],
+    ["in_f_supervisor", "Filter by supervisor", "Filtrar por supervisor"],
+    ["in_f_all_regions", "All regions", "Todas las regiones"],
+    ["in_f_all_people", "All supervisors", "Todos los supervisores"],
+    ["in_refresh", "Refresh", "Actualizar"],
+    ["in_stale", "This may be out of date. Check your signal and tap Refresh.",
+      "Esto puede no estar al día. Revisa tu señal y toca Actualizar."],
+    ["in_err_closed", "This page is not open for your account.", "Esta página no está abierta para tu cuenta."]
+  ];
+
+  var strings = root.CCC_I18N && root.CCC_I18N.strings;
+  if (!strings) return;
+  ROWS.forEach(function (r) {
+    strings.en[r[0]] = r[1];
+    strings.es[r[0]] = r[2];
+  });
+  root.CCC_INSPECTIONS_I18N = ROWS; // tests/web/inspections.html reads this to check both languages
+})(window);

@@ -1,0 +1,158 @@
+/* CCC Team Portal: the look of the holiday backgrounds (POP-179). Drawn by web/holiday_theme.js and
+   fetched only inside a holiday window. Everything moves with transform and opacity only, and nothing
+   moves for a person who asked their phone for less motion. */
+
+/* The layer is as tall as the page and sits right behind it. */
+html[data-holiday] body { position: relative; isolation: isolate; }
+.hd-layer { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; contain: strict; }
+.hd-layer > * { position: absolute; }
+.hd-layer, .hd-banner {
+  --hd-gold: #B98A2F; --hd-gold-hi: #E9CF8E; --hd-champagne: #CFA876; --hd-silver: #8E9AB4;
+  --hd-tree1: #2F7D62; --hd-tree2: #0F4A3C; --hd-flake: #7FA6D3; --hd-hill: #FFFFFF; --hd-hill-far: #E9F2FC;
+}
+.hd-christmas { background: linear-gradient(#D3E5F8, #EAF3FC 45%, #F7FAFE); }
+.hd-newyear { background: radial-gradient(90% 40% at 50% 0%, #FFFDF7, transparent), linear-gradient(#F6EAD2, #FBF5E9 50%, #F3E6CC); }
+
+/* Words that sit right on the background keep a quiet edge of its color, so no ray or flake cuts them. */
+[data-holiday] .login-title, [data-holiday] .login-instruction, [data-holiday] .login-help, [data-holiday] .tagline, [data-holiday] .page-head {
+  text-shadow: 0 0 3px var(--hd-page), 0 0 5px var(--hd-page), 0 0 8px var(--hd-page);
+}
+html[data-holiday] { --hd-page: #F6F6F6; }
+
+/* Snow. The box is as tall as the layer, so one move of its own height is the whole fall. */
+.hd-fall { top: 0; height: 100%; transform: translateY(var(--y)); animation: hd-fall 24s linear infinite; }
+.hd-dot { border-radius: 50%; background: #FFFFFF; box-shadow: 0 0 5px rgba(107, 150, 205, 0.75); }
+.hd-flake { display: block; width: 100%; fill: none; stroke: var(--hd-flake); stroke-width: 1.3; stroke-linecap: round; opacity: 0.7; animation: hd-turn 14s linear infinite; }
+@keyframes hd-fall {
+  from { transform: translate(0, -4%); }
+  35% { transform: translate(14px, 32%); }
+  70% { transform: translate(-8px, 68%); }
+  to { transform: translate(6px, 101%); }
+}
+@keyframes hd-turn { to { transform: rotate(360deg); } }
+.hd-hills { left: 0; bottom: 0; width: 100%; height: 150px; }
+.hd-hill { fill: var(--hd-hill); }
+.hd-hill-far { fill: var(--hd-hill-far); }
+
+/* The trees and their diamonds. */
+.hd-tree1 { stop-color: var(--hd-tree1); }
+.hd-tree2 { stop-color: var(--hd-tree2); }
+.hd-trunk { fill: #6B4A2E; }
+.hd-shadow { fill: #1B175A; opacity: 0.12; }
+.hd-frost { fill: none; stroke: #FFFFFF; stroke-width: 5; stroke-linecap: round; opacity: 0.9; }
+.hd-garland { fill: none; stroke: var(--hd-gold-hi); stroke-width: 2.2; stroke-linecap: round; }
+.hd-gold { fill: #E2BC62; stroke: #FFF3CF; stroke-width: 1; }
+.hd-halo { fill: #F5DC98; opacity: 0.4; }
+.hd-gem { fill: #A9D8FF; stroke: #FFFFFF; stroke-width: 0.8; }
+.hd-gem-face { fill: #FFFFFF; }
+.hd-spark { fill: #FFFFFF; opacity: 0.75; animation: hd-twinkle 3.6s ease-in-out infinite; }
+.hd-d1 { animation-delay: -0.8s; } .hd-d2 { animation-delay: -1.5s; } .hd-d3 { animation-delay: -2.3s; } .hd-d4 { animation-delay: -3s; }
+@keyframes hd-twinkle {
+  0%, 100% { opacity: 0.15; transform: scale(0.5); }
+  50% { opacity: 1; transform: scale(1.05); }
+}
+.hd-t1 { left: -14px; bottom: 106px; width: 142px; }
+.hd-t2 { right: -26px; bottom: 112px; width: 122px; }
+.hd-t3, .hd-t4 { display: none; }
+@media (max-width: 359px) { .hd-t1 { bottom: 122px; } .hd-t2 { bottom: 126px; } }
+/* The delete key has no face of its own, so a tree behind it needs one. */
+[data-holiday="christmas"] .key-del { background: var(--surface); border-color: var(--line); }
+
+/* Santa, on the snow beside the last line of the screen. */
+.hd-s1 { right: 8px; bottom: 6px; width: 46px; }
+.hd-mark .hd-white { stroke: #C9BFCB; stroke-width: 0.9; }
+.hd-red { fill: #B3202E; } .hd-white { fill: #FFFCFA; } .hd-skin { fill: #F3C6A5; } .hd-ink { fill: #2A2030; }
+.hd-tache { stroke: #E3DDE2; stroke-width: 0.8; }
+.hd-nose { fill: #E2977A; } .hd-blush { fill: #EFA08C; opacity: 0.7; } .hd-sack { fill: #7C5530; }
+.hd-wave { transform-origin: 90px 84px; animation: hd-wave 3.2s ease-in-out infinite; }
+@keyframes hd-wave { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(9deg); } }
+
+/* Fireworks. At rest a burst is open, which is what a phone with less motion shows. */
+.hd-burst { stroke: var(--hd-tone); stroke-width: 1.5; stroke-linecap: round; opacity: 0.62; }
+.hd-burst, .hd-glint { --hd-tone: var(--hd-gold); }
+.hd-is-champagne { --hd-tone: var(--hd-champagne); }
+.hd-is-silver { --hd-tone: var(--hd-silver); }
+.hd-tip { fill: var(--hd-tone); stroke: none; }
+.hd-layer .hd-burst g { animation: hd-burst 6.5s ease-out infinite; }
+@keyframes hd-burst {
+  0% { opacity: 0; transform: scale(0.08); }
+  14% { opacity: 1; }
+  45% { opacity: 0.9; transform: scale(1); }
+  75%, 100% { opacity: 0; transform: translateY(7px) scale(1.06); }
+}
+.hd-b0 { left: -46px; top: 60px; width: 190px; }
+.hd-b1 { right: -40px; top: 96px; width: 160px; }
+.hd-b2 { left: -60px; top: 42%; width: 170px; }
+.hd-b3 { right: -64px; top: 52%; width: 200px; }
+.hd-b4 { left: 2px; bottom: 60px; width: 150px; }
+.hd-b5 { right: 4px; bottom: 6px; width: 120px; }
+.hd-b1 g { animation-delay: -1.6s !important; } .hd-b2 g { animation-delay: -3.4s !important; } .hd-b3 g { animation-delay: -4.6s !important; }
+.hd-b4 g { animation-delay: -2.5s !important; } .hd-b5 g { animation-delay: -5.6s !important; }
+.hd-glint { opacity: 0.7; animation: hd-twinkle 4.4s ease-in-out infinite; }
+.hd-glow { left: 0; right: 0; bottom: 0; height: 40%; background: radial-gradient(70% 100% at 50% 100%, rgba(226, 188, 98, 0.32), transparent); }
+
+/* The greeting. */
+.hd-banner {
+  display: flex; align-items: center; justify-content: center; gap: 12px; width: fit-content; max-width: min(448px, calc(100% - 24px));
+  margin: 14px auto 0; padding: 7px 16px; border-radius: 22px; text-align: center; color: var(--text);
+  background: var(--surface); border: 1px solid var(--gold-line); box-shadow: 0 6px 20px rgba(27, 23, 90, 0.1);
+}
+.hd-banner > svg { width: 44px; height: 44px; opacity: 1; }
+.hd-banner .hd-burst { stroke-width: 4; }
+.hd-hi { font-family: var(--serif); font-size: 21px; font-weight: 700; line-height: 1.2; }
+.hd-sub { color: var(--muted); font-size: 14px; line-height: 1.3; }
+.hd-banner[data-place="login"] + .app { padding-top: 16px; }
+/* Home pulls its picture up under the header, so the greeting leaves that much room. */
+.hd-banner[data-place="home"] { margin-bottom: 14px; }
+@media (min-width: 481px) { .hd-banner[data-place="home"] { margin-bottom: 0; } }
+@media (max-width: 359px) {
+  .hd-banner[data-place="home"] { gap: 8px; padding: 7px 10px; }
+  .hd-banner[data-place="home"] > svg { width: 34px; height: 34px; }
+  .hd-banner[data-place="home"] .hd-hi { font-size: 19px; }
+}
+/* On a phone the greeting at sign in is one line, so the page stays about as tall as it was. */
+@media (max-height: 900px) {
+  .hd-banner[data-place="login"] { margin-top: 10px; padding: 3px 14px; }
+  .hd-banner[data-place="login"] .hd-sub { display: none; }
+  .hd-banner[data-place="login"] > svg { width: 32px; height: 32px; }
+  .hd-banner[data-place="login"] + .app { padding-top: 12px; }
+}
+/* Short phones: the greeting is one small line, and the whole keypad stays on the first screen. */
+@media (max-height: 720px) {
+  .hd-banner[data-place="login"] { margin-top: 6px; padding: 1px 12px; gap: 8px; }
+  .hd-banner[data-place="login"] .hd-hi { font-size: 17px; }
+  .hd-banner[data-place="login"] > svg { width: 24px; height: 24px; }
+  .hd-banner[data-place="login"] + .app { padding-top: 8px; }
+}
+
+@media (min-width: 760px) {
+  .hd-t1 { left: 3%; bottom: 70px; width: 250px; }
+  .hd-t2 { right: 4%; bottom: 84px; width: 210px; }
+  .hd-s1 { right: calc(4% + 190px); bottom: 64px; width: 104px; }
+  .hd-b0 { left: 4%; width: 300px; } .hd-b1 { right: 6%; width: 260px; } .hd-b2 { left: 14%; width: 220px; }
+  .hd-b3 { right: 3%; width: 280px; } .hd-b4 { left: 3%; width: 220px; } .hd-b5 { right: 20%; bottom: 30px; width: 180px; }
+}
+@media (min-width: 1100px) {
+  .hd-t3 { display: block; left: calc(3% + 210px); bottom: 58px; width: 150px; }
+  .hd-t4 { display: block; right: calc(4% + 290px); bottom: 92px; width: 120px; }
+}
+
+@media (prefers-color-scheme: dark) {
+  html[data-holiday] { --hd-page: #100E2C; }
+  .hd-layer, .hd-banner {
+    --hd-gold: #E2BC62; --hd-champagne: #F0D9B5; --hd-silver: #C9D3E8;
+    --hd-tree1: #2B7A61; --hd-tree2: #0B3A31; --hd-flake: #A9CBF2; --hd-hill: #1E1C50; --hd-hill-far: #181545;
+  }
+  .hd-christmas { background: linear-gradient(#0C0A26, #15123F 60%, #1A174A); }
+  .hd-newyear { background: linear-gradient(#090719, #12102F 60%, #1D1738); }
+  .hd-dot { background: #DCE9FA; box-shadow: none; opacity: 0.6; }
+  .hd-flake { opacity: 0.5; }
+  .hd-frost { stroke: #CFE0F5; opacity: 0.7; }
+  .hd-burst { opacity: 0.68; }
+  .hd-shadow { fill: #000000; opacity: 0.3; }
+  .hd-hi { color: var(--gold-hi); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hd-layer *, .hd-banner * { animation: none !important; }
+}

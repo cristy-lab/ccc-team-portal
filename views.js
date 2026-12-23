@@ -212,3 +212,52 @@
   if (doc.readyState === "loading") doc.addEventListener("DOMContentLoaded", start);
   else start();
 })();
+
+/* Holiday backgrounds (POP-179): one row per holiday, both ends included, by the phone's own date.
+   web/holiday_theme.js and .css are fetched only inside a window. Test: ?holiday_date=2026-12-25 */
+(function () {
+  "use strict";
+  var doc = document, root = window, CFG = root.CCC_CONFIG || {};
+  var WINDOWS = [
+    { id: "christmas", from: "12-15", to: "12-26", greeting: "hd_christmas", theme: "hd-christmas" },
+    { id: "newyear", from: "12-30", to: "01-02", greeting: "hd_newyear", theme: "hd-newyear" }
+  ];
+  var forced = null, nodes = [];
+
+  function today() {
+    var d = new Date();
+    return forced || new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+  }
+  function find(day) {
+    var md = day.slice(5);
+    return WINDOWS.filter(function (w) {
+      return w.from <= w.to ? md >= w.from && md <= w.to : md >= w.from || md <= w.to;
+    })[0];
+  }
+  function drop() {
+    nodes.forEach(function (n) { n.remove(); });
+    nodes = [];
+  }
+  function load() {
+    var mine = nodes = [], left = 2;
+    ["css", "js"].forEach(function (ext) {
+      var css = ext === "css", n = doc.createElement(css ? "link" : "script");
+      n.rel = "stylesheet";
+      n.onload = function () { if (!--left) { mine.ready = 1; check(); } };
+      n.onerror = function () { if (nodes === mine) drop(); };
+      n[css ? "href" : "src"] = "holiday_theme." + ext + "?v=" + CFG.APP_VERSION;
+      mine.push(doc.head.appendChild(n));
+    });
+  }
+  function check() {
+    var day = today(), w = find(day), T = root.CCCHolidayTheme;
+    if (!w) { if (T) T.hide(); drop(); } else if (nodes.ready || CFG.BUNDLED) T.show(w, day);
+    else if (!nodes.length) load();
+  }
+  function setDate(day) { forced = isNaN(new Date(day)) ? null : day; check(); }
+
+  root.CCCHoliday = { windows: WINDOWS, today: today, find: find, setDate: setDate };
+  doc.addEventListener("visibilitychange", check);
+  setInterval(check, 6e4); // midnight, or a lost signal
+  setDate((/[?&]holiday_date=(\d{4}-\d\d-\d\d)/.exec(root.location.search) || [])[1]);
+})();

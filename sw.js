@@ -48,6 +48,8 @@
  *   * The Clients bundle (docs/API.md 23): the same rule. It holds words and code, never client data.
  *   * The Globe bundle (0.4.1), web/globe.js, web/globe.css and web/img/globe/world.json: the same
  *     rule again, and never in SHELL. Home asks for them after it has already drawn.
+ *   * The Inspections bundle (docs/API.md 24): the same rule. A cleaner's phone never asks for it.
+ *   * The Holiday bundle (POP-179): the same rule, fetched only inside a holiday window.
  *   * The Supplies bundle (0.5.4-8), web/supplies_i18n.js, web/supplies.js and web/supplies.css:
  *     the Status rule, kept once seen, never in SHELL. The product photos in web/img/supplies/
  *     are pictures, so they are kept in the runtime cache after the page has shown them once.
@@ -57,10 +59,10 @@
  *     phone at every release. They are kept in the runtime cache after a panel has opened once.
  *   * A push (0.3.7) shows exactly one notice, from data.title and data.body only. A tap opens its chat.
  */
-var CACHE_VERSION = "0.5.4-23";
+var CACHE_VERSION = "0.5.4-24";
 var SHELL_CACHE = "ccc-shell-" + CACHE_VERSION;
 var RUNTIME_CACHE = "ccc-runtime-" + CACHE_VERSION;
-var ASSET_VERSION = "0.5.4-23";
+var ASSET_VERSION = "0.5.4-24";
 var OPEN_RE = /^([do]:[A-Za-z0-9_.]{1,64}|[gc]:[a-z0-9]+(-[a-z0-9]+)*)$/;
 
 var SHELL = [
@@ -205,7 +207,7 @@ self.addEventListener("fetch", function (event) {
       return load(request, url).then(function (res) {
         if (res && res.ok && res.type === "basic" && (/\.(png|jpg|jpeg|svg|webp|ico)$/i.test(url.pathname) ||
           /\/globe\/world\.json$/.test(url.pathname) ||
-          ((/\/vendor\/firebase\//.test(url.pathname) || /\/(status|states|globe|preview|reads|division|supplies|regionhealth)(_i18n)?\.(js|css)$/.test(url.pathname)) &&
+          ((/\/vendor\/firebase\//.test(url.pathname) || /\/(status|states|globe|preview|reads|division|supplies|regionhealth|inspections|holiday_theme)(_i18n)?\.(js|css)$/.test(url.pathname)) &&
             /[?&]v=/.test(url.search)))) {
           var copy = res.clone();
           caches.open(RUNTIME_CACHE).then(function (cache) { cache.put(request, copy); });

@@ -659,8 +659,8 @@
     wishPending: {} // person id -> {emoji: true} while a wish is on its way
   };
 
-  var ROUTES = ["login", "choose", "verify", "home", "calendar", "request", "requests", "done", "training", "welcome", "messages", "chat", "status", "states", "values", "supplies", "wall", "pay", "reads", "division", "divisions", "regionhealth", "clients"];
-  var AUTH_ROUTES = { home: 1, calendar: 1, request: 1, requests: 1, done: 1, training: 1, welcome: 1, messages: 1, chat: 1, status: 1, states: 1, values: 1, supplies: 1, wall: 1, pay: 1, reads: 1, division: 1, divisions: 1, regionhealth: 1, clients: 1 };
+  var ROUTES = ["login", "choose", "verify", "home", "calendar", "request", "requests", "done", "training", "welcome", "messages", "chat", "status", "states", "values", "supplies", "wall", "pay", "reads", "division", "divisions", "regionhealth", "clients", "inspections"];
+  var AUTH_ROUTES = { home: 1, calendar: 1, request: 1, requests: 1, done: 1, training: 1, welcome: 1, messages: 1, chat: 1, status: 1, states: 1, values: 1, supplies: 1, wall: 1, pay: 1, reads: 1, division: 1, divisions: 1, regionhealth: 1, clients: 1, inspections: 1 };
   // states (0.4.0) is not here on purpose: it needs no dashboard, so a failing one cannot stop it.
   var DATA_ROUTES = { home: 1, calendar: 1, requests: 1 };
   var OPEN_RE = /^([do]:[A-Za-z0-9_.]{1,64}|[gc]:[a-z0-9]+(-[a-z0-9]+)*)$/;
@@ -761,6 +761,8 @@
     // Client view (docs/API.md 23): a client has these three screens, and a cleaner or supervisor never has clients.
     if (signedIn && isClient()) route = /^(messages|chat)$/.test(route) ? route : "clients";
     else if (route === "clients" && !clientsOn()) route = "home";
+    // Inspections (docs/API.md 24): a supervisor, the office and the owner.
+    if (route === "inspections" && !inspOn()) route = "home";
     // A new hire's first visit: the message from the CEO comes before home and before any birthday celebration.
     if (route === "home" && signedIn && welcomeDue()) {
       route = "welcome";
@@ -783,6 +785,7 @@
     if (root.CCCReads) root.CCCReads.route(route);
     if (root.CCCDiv) root.CCCDiv.route(route);
     if (root.CCCClients) root.CCCClients.route(route);
+    if (root.CCCInsp) root.CCCInsp.route(route);
 
     var app = $("app");
     if (!app) return;
@@ -927,6 +930,7 @@
     if (root.CCCReads) root.CCCReads.reset();
     if (root.CCCDiv) root.CCCDiv.reset();
     if (root.CCCClients) root.CCCClients.reset();
+    if (root.CCCInsp) root.CCCInsp.reset();
     divLater = false;
     if (root.CCCPreview) root.CCCPreview.reset();
     if (root.CCCWall) root.CCCWall.reset();
@@ -1084,6 +1088,7 @@
     regionhealth: { route: "regionhealth", js: ["regionhealth_i18n.js", "regionhealth.js"] },
     // The client view: client accounts, the office and the owner.
     clients: { route: "clients", js: ["clients_i18n.js", "clients.js"] },
+    inspections: { route: "inspections", js: ["inspections_i18n.js", "inspections.js"] },
     // 0.4.2: the owner preview controls, her phone only, like the Status bundle (13.14).
     preview: { route: "training", js: ["preview.js"] },
     letter: { route: "welcome", js: [] },
@@ -1695,6 +1700,8 @@
     return h("nav", { class: "tiles", "aria-label": t("app_name") }, [
       // POP-168: first, and only while the backend says this cleaner is not in a division yet.
       divOn("pick") ? tile({ route: "division", icon: "team", tone: "ti-peach", title: t("tile_pick_title"), sub: t("tile_pick_sub") }) : null,
+      // POP-175: first for a supervisor, and never there for a cleaner or a client.
+      inspOn() ? tile({ route: "inspections", icon: "survey", tone: "ti-navy", title: t("tile_insp_title"), sub: t("tile_insp_sub") }) : null,
       dayOff ? tile({ external: true, href: dayOff, icon: "dayOff", tone: "ti-peach", title: t("tile_dayoff_title"), sub: t("tile_dayoff_sub") }) : null,
       survey ? tile({ external: true, href: survey, icon: "survey", tone: "ti-lblue", title: t("tile_survey_title"), sub: t("tile_survey_sub") }) : null,
       tile({ route: "calendar", icon: "calendar", tone: "ti-navy", title: t("tile_calendar_title"), sub: t("tile_calendar_sub") }),
@@ -1754,6 +1761,11 @@
   function clientsOn() {
     var c = state.dash && state.dash.clients;
     return !!(c && c.enabled === true);
+  }
+  /* dashboard.inspections is there for a supervisor, the office and the owner only. */
+  function inspOn() {
+    var i = state.dash && state.dash.inspections;
+    return !!(i && i.enabled === true);
   }
   var divLater = false; // "Not now" on the picker, for this visit only
 
@@ -2993,6 +3005,11 @@
   SCREENS.clients = function () {
     if (bundleReady("clients") && root.CCCClients) return root.CCCClients.screen();
     return h("div", { class: "cl" }, [h("div", { class: "page-head" }, [h("h1", { text: t(isClient() ? "app_name" : "tile_clients_title") })]), bundleWait("clients")]);
+  };
+
+  SCREENS.inspections = function () {
+    if (bundleReady("inspections") && root.CCCInsp) return root.CCCInsp.screen();
+    return h("div", { class: "in" }, [h("div", { class: "page-head" }, [backButton("home"), h("h1", { text: t("tile_insp_title") })]), bundleWait("inspections")]);
   };
 
   /* Where we work (0.4.0): the whole screen comes from the States bundle, fetched when it opens. */

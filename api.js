@@ -52,6 +52,8 @@
     messages_list: 1, messages_thread: 1, messages_send: 1, messages_hide: 1, messages_photo: 1, messages_members: 1,
     /* Section 23: two reads. client_chat_save is not here: the office taps Save again. */
     client_view: 1, client_chat_options: 1,
+    /* Section 24: a read. */
+    inspections_list: 1,
     push_register: 1, push_unregister: 1, profile_photo_set: 1, profile_photo_remove: 1, profile_photos: 1,
     /* 0.5.1, the team wall. feed_post is safe to send twice because it carries client_post_id and
        Feed.gs answers a repeat with the post it already saved. feed_react toggles, so a retry of a
