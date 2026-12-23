@@ -1,0 +1,59 @@
+/* CCC Team Portal client view, lazily loaded with clients.js and clients_i18n.js.
+   The colours come from the app's own variables, so dark mode follows the phone. */
+
+.cl { padding-bottom: 24px; }
+.cl-sec { margin: 26px 0 0; }
+.cl-h2 { margin: 0 0 12px; font: 700 1.3125rem/1.25 var(--serif); }
+.cl-list { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 12px; }
+.cl-empty { margin: 0 0 12px; padding: 16px; border: 1px dashed var(--line-strong); border-radius: var(--radius-sm); color: var(--muted); }
+.cl-wait { margin-top: 20px; padding: 24px 20px; border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-sm); }
+.cl-wait p { margin: 0; color: var(--muted); }
+
+.cl-card, .cl-row, .cl-pick {
+  min-width: 0; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm);
+}
+.cl-card.is-inspecting { border: 2px solid var(--blue); }
+.cl-card.is-inspected { border: 2px solid var(--success-stroke); }
+.cl-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.cl-home { margin: 0; min-width: 0; font-size: 1.125rem; line-height: 1.3; overflow-wrap: anywhere; }
+.cl-when { margin: 4px 0 0; color: var(--muted); font-size: 1rem; overflow-wrap: anywhere; }
+.cl-when:empty { display: none; }
+.cl-chats > .cl-when { margin: 0 0 12px; }
+.cl-money { margin: 4px 0 0; font-size: 1.1875rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.cl-pill { flex: none; padding: 3px 12px; border-radius: 999px; background: var(--gray-tint); color: var(--text); font-size: 0.9375rem; font-weight: 700; }
+.cl-pill.is-inspecting, .cl-pill.is-cleaning, .cl-pill.is-inv-partial { background: var(--blue-tint); }
+.cl-pill.is-inspected, .cl-pill.is-inv-paid { background: var(--success-bg); color: var(--success-text); }
+.cl-pill.is-inv-open { background: var(--peach-tint); color: var(--progress-text); }
+.cl-pill.is-inv-overdue { background: var(--danger-bg); color: var(--danger-text); }
+
+.cl-live { margin-top: 12px; }
+.cl-bar { height: 14px; overflow: hidden; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--gray-tint); }
+.cl-fill { display: block; width: 0; height: 100%; border-radius: 999px; background: var(--focus); transition: width 0.6s ease; }
+.cl-bar.is-unknown .cl-fill { width: 100%; opacity: 0.35; }
+.cl-pct { margin: 6px 0 0; font-weight: 700; }
+.cl-by { display: flex; align-items: flex-start; gap: 8px; margin: 10px 0 0; color: var(--success-text); font-weight: 700; }
+.cl-by svg { flex: none; width: 22px; height: 22px; margin-top: 1px; }
+.cl-by > span { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.cl-ready { font-weight: 600; }
+.cl-link { margin-top: 14px; }
+
+.cl-row { display: flex; gap: 12px; }
+.cl-row > svg { flex: none; width: 24px; height: 24px; color: var(--muted); }
+.cl-row > div { min-width: 0; }
+.cl-chat { width: 100%; margin-top: 4px; text-align: left; font: inherit; cursor: pointer; }
+.cl-pick { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 60px; font: 700 1.125rem var(--sans); text-align: left; cursor: pointer; }
+.cl-pick span { min-width: 0; overflow-wrap: anywhere; }
+.cl-pick svg { flex: none; width: 22px; height: 22px; color: var(--muted); }
+.cl-acts { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 10px; margin-top: 12px; }
+
+.cl-form { display: grid; gap: 10px; }
+.cl-label { padding: 0; font-weight: 700; }
+.cl-input { width: 100%; min-height: 52px; margin-bottom: 8px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font: 400 1.125rem var(--sans); }
+.cl-set { min-width: 0; margin: 0 0 8px; padding: 0; border: 0; }
+.cl-check { display: flex; align-items: center; gap: 12px; min-height: 48px; font-size: 1.0625rem; cursor: pointer; }
+.cl-check input { flex: none; width: 24px; height: 24px; accent-color: var(--focus); }
+.cl-pick:focus-visible, .cl-input:focus-visible, .cl-check input:focus-visible, .cl-link:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) { .cl-fill { transition: none; } }

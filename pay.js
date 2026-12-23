@@ -250,6 +250,9 @@
 
   var SERVICES = ["turnover", "deep_clean", "mid_stay", "touch_up", "inspection", "laundry", "other"];
   var FIELDS = ["local_date", "property", "service", "crew_names", "clock_in", "clock_out"];
+  /* A clean that is not on a statement (POP-174, docs/API.md 19.7): the kind of its card, and its types. */
+  var MISSING = "missing_clean";
+  var CLEAN_TYPES = ["turnover", "mid_stay", "deep_clean", "inspection", "other"];
 
   function blankStatements() {
     return {
@@ -366,6 +369,7 @@
     if (v === null || v === undefined || v === "") return P.t("ps_not_recorded");
     if (field === "local_date") return dayWords(v, true);
     if (field === "service") return serviceWords(v);
+    if (field === "cleaned_with" && v === "solo") return P.t("ps_mc_solo");
     if (field === "clock_in" || field === "clock_out") return dayWords(String(v).slice(0, 10)) + ", " + clockWords(v);
     return String(v);
   }
@@ -430,7 +434,8 @@
     var e = (res && res.error) || {};
     var known = ["PAY_NOT_EDITABLE", "FIELD_NOT_ALLOWED", "NO_CHANGE", "DATE_PERIOD", "SERVICE_LIST", "TIME_FORMAT",
       "CLOCK_IN_DATE", "CLOCK_ORDER", "SHIFT_LONG", "TEXT", "REASON", "NOT_YOURS", "NOT_RED", "OPEN_CORRECTION",
-      "WRONG_ORDER", "CLOSED", "NOT_FOUND", "NOT_OWNER", "SUPERVISOR_ONLY", "NOTE", "CLIENT_PAY", "CHANGED", "NO_SUPERVISOR"];
+      "WRONG_ORDER", "CLOSED", "NOT_FOUND", "NOT_OWNER", "SUPERVISOR_ONLY", "NOTE", "CLIENT_PAY", "CHANGED", "NO_SUPERVISOR",
+      "DATE_FUTURE", "DUPLICATE_CLEAN", "ON_STATEMENT", "PERIOD_PAID"];
     if (known.indexOf(e.reason) !== -1) return "ps_err_" + e.reason;
     return e.code === "NETWORK" ? "pay_err_network" : "pay_err_server";
   }
@@ -442,6 +447,7 @@
   /* reply: the note already typed, when a supervisor also fixes the facts while answering Cristy. The
      form then starts from what the correction already says. */
   function openForm(line, reply) {
+    if (line.kind === MISSING) { openAdd(line, reply); return; }
     var at = { local_date: line.date, property: line.property, service: line.service, crew_names: (line.crew || []).join(", "),
       clock_in: line.clock_in, clock_out: line.clock_out };
     var isReply = reply !== undefined;
@@ -506,19 +512,179 @@
     });
   }
 
+  function formInput(f, name, type, label, extra) {
+    var h = P.h, id = "ps-f-" + name;
+    var attrs = {
+      id: id, class: "ps-input", type: type, value: f.values[name], disabled: f.busy,
+      "aria-invalid": f.field === name ? "true" : null,
+      on: { input: function (e) { f.values[name] = String(e.target.value || ""); } }
+    };
+    for (var k in (extra || {})) attrs[k] = extra[k];
+    return h("label", { class: "ps-field", for: id }, [h("span", { class: "ps-label", text: label }), h("input", attrs)]);
+  }
+
+  /* ---- a missing clean (POP-174, Cristy, December 23, 2026) ---- */
+
+  function focusOn(id) {
+    root.setTimeout(function () { var el = root.document.getElementById(id); if (el && el.focus) el.focus(); }, 0);
+  }
+
+  /* who: a person of Team review, or, with a reply, the missing clean Cristy sent back. */
+  function openAdd(who, reply) {
+    var rv = V.s.review, isReply = reply !== undefined, at = { local_date: "", property: "", service: "", cleaned_with: "" };
+    if (isReply) who.correction.changes.forEach(function (ch) { at[ch.field] = ch.new; });
+    var id = isReply ? who.period_id : rv.period.period_id;
+    var solo = at.cleaned_with === "solo";
+    V.s.form = {
+      missing: true, who: who, at: at, reply: isReply, err: null, field: "", busy: false,
+      period: (rv.period_list || []).concat(rv.period || []).filter(function (p) { return p.period_id === id; })[0] || { period_id: id, start: "", end: "" },
+      values: { local_date: at.local_date, property: at.property, service: at.service, who: solo ? "solo" : at.cleaned_with ? "team" : "",
+        names: solo ? "" : at.cleaned_with, reason: reply || "" }
+    };
+    V.s.note = null;
+    P.render();
+    focusOn("ps-form-head");
+  }
+
+  function today() {
+    var d = new Date(now()), two = function (n) { return ("0" + n).slice(-2); };
+    return d.getFullYear() + "-" + two(d.getMonth() + 1) + "-" + two(d.getDate());
+  }
+
+  /* The first thing that is missing or wrong, [field, words], or null. The backend checks it all again. */
+  function addProblem(f, clean) {
+    var d = clean.local_date, p = f.period, v = f.values;
+    if (!d || (p.start && d < p.start) || (p.end && d > p.end)) return ["local_date", "ps_err_DATE_PERIOD"];
+    if (d > today()) return ["local_date", "ps_err_DATE_FUTURE"];
+    if (!clean.property) return ["property", "ps_err_TEXT"];
+    if (!v.who) return ["who", "ps_mc_err_with"];
+    if (!clean.cleaned_with) return ["names", "ps_err_TEXT"];
+    if (!clean.service) return ["service", "ps_mc_err_type"];
+    var n = v.reason.trim().length;
+    return n < (f.reply ? 2 : 5) ? ["reason", f.reply ? "ps_err_NOTE" : "ps_err_REASON"] : null;
+  }
+
+  function addWrong(f, field, key) {
+    if (field === "cleaned_with") field = f.values.who === "team" ? "names" : "who";
+    f.err = key;
+    f.field = ["local_date", "property", "who", "names", "service", "reason"].indexOf(field) !== -1 ? field : "";
+    if (f.field) focusOn("ps-f-" + f.field);
+  }
+
+  function submitAdd() {
+    var f = V.s.form, v = f.values;
+    if (f.busy) return;
+    var clean = { local_date: v.local_date, property: v.property.trim(), service: v.service,
+      cleaned_with: v.who === "solo" ? "solo" : v.who === "team" ? v.names.trim() : "" };
+    var bad = addProblem(f, clean);
+    if (bad) { addWrong(f, bad[0], bad[1]); P.render(); return; }
+    var body = { reason: v.reason.trim() };
+    if (f.reply) {
+      body.correction_id = f.who.correction.correction_id;
+      body.changes = {};
+      for (var k in clean) if (clean[k] !== f.at[k]) body.changes[k] = clean[k];
+    } else {
+      body.person_id = f.who.person_id;
+      body.period_id = f.period.period_id;
+      body.clean = clean;
+    }
+    f.busy = true;
+    f.err = null;
+    f.field = "";
+    P.render();
+    payCall(f.reply ? "pay_correction_reply" : "pay_missing_clean_add", body).then(function (res) {
+      if (!V || !V.s || V.s.form !== f) return;
+      f.busy = false;
+      if (res.ok === true) {
+        V.s.form = null;
+        V.s.box = null;
+        V.s.note = { key: V.s.role === "owner" ? "ps_sent_owner" : "ps_mc_sent", kind: "info" };
+        load();
+      } else if (!lockFailure(res)) {
+        addWrong(f, res.error && res.error.field, errKey(res));
+      }
+      P.render();
+    });
+  }
+
+  function addView() {
+    var h = P.h, t = P.t, f = V.s.form, v = f.values;
+    var wrong = function () { return h("div", { role: "alert" }, P.msgBox("error", "alert", t(f.err))); };
+    // Each problem is said right under its own field, so a phone shows both at once.
+    var row = function (name, el) { return h("div", null, [el, f.err && f.field === name ? wrong() : null]); };
+    var pick = function (name, label, options, redraw) {
+      var id = "ps-f-" + name;
+      return row(name, h("label", { class: "ps-field", for: id }, [
+        h("span", { class: "ps-label", text: label }),
+        h("select", {
+          id: id, class: "ps-input", disabled: f.busy, "aria-invalid": f.field === name ? "true" : null,
+          on: { change: function (e) { v[name] = String(e.target.value || ""); if (redraw) { P.render(); focusOn(id); } } }
+        }, [["", t("ps_mc_choose")]].concat(options).map(function (o) {
+          var el = h("option", { value: o[0], text: o[1] });
+          if (o[0] === v[name]) el.selected = true;
+          return el;
+        }))
+      ]));
+    };
+    var p = f.period, last = p.end && p.end < today() ? p.end : today();
+    var go = button(t("ps_send"), submitAdd);
+    go.disabled = f.busy;
+    // A problem goes away once its field is changed. Not a render: that would close the keyboard.
+    var fixing = function (e) {
+      if (!f.field || e.target.id !== "ps-f-" + f.field) return;
+      var said = this.querySelector("[role=alert]");
+      if (said) said.parentNode.removeChild(said);
+      e.target.removeAttribute("aria-invalid");
+      f.err = null;
+      f.field = "";
+    };
+    return [h("div", { class: "ps-form", role: "form", "aria-labelledby": "ps-form-head", on: { input: fixing } }, [
+      h("h2", { id: "ps-form-head", class: "pay-head", tabindex: "-1", text: t(f.reply ? "ps_reply_label" : "ps_mc_add") }),
+      h("p", { class: "ps-person", text: f.who.person_name + (p.start ? " · " + t("ps_period", { start: dayWords(p.start), end: dayWords(p.end) }) : "") }),
+      h("p", { class: "pay-body", text: t("ps_mc_lead") }),
+      f.reply ? thread(f.who.correction) : null,
+      h("div", { class: "ps-paynote" }, [P.icon("lock"), h("p", { text: t("ps_mc_pay_note") })]),
+      row("local_date", formInput(f, "local_date", "date", t("ps_mc_date"), { min: p.start || null, max: last, required: true })),
+      row("property", formInput(f, "property", "text", t("ps_mc_unit"), { maxlength: "80", autocomplete: "off", required: true })),
+      pick("who", t("ps_mc_with"), [["solo", t("ps_mc_solo")], ["team", t("ps_mc_team")]], true),
+      v.who === "team" ? row("names", formInput(f, "names", "text", t("ps_mc_names"), { maxlength: "80", autocomplete: "off", required: true })) : null,
+      pick("service", t("ps_mc_type"), CLEAN_TYPES.map(function (c) { return [c, serviceWords(c)]; })),
+      row("reason", h("label", { class: "ps-field", for: "ps-f-reason" }, [
+        h("span", { class: "ps-label", text: t(f.reply ? "ps_reply_label" : "ps_mc_notes") }),
+        f.reply ? null : h("span", { class: "ps-corr-meta", text: t("ps_mc_notes_help") }),
+        h("textarea", {
+          id: "ps-f-reason", class: "textarea ps-reason", maxlength: "500", disabled: f.busy, value: v.reason,
+          "aria-invalid": f.field === "reason" ? "true" : null,
+          on: { input: function (e) { v.reason = String(e.target.value || ""); } }
+        })
+      ])),
+      f.err && !f.field ? wrong() : null,
+      h("div", { class: "btn-row ps-actions" }, [
+        go,
+        button(t("pay_cancel"), function () { V.s.form = null; P.render(); }, true)
+      ])
+    ])];
+  }
+
+  /* What Cristy needs at a glance: who, when, where, what and with whom. The notes are in the box under it. */
+  function missingCard(line, opts) {
+    var h = P.h, t = P.t, facts = {};
+    line.correction.changes.forEach(function (ch) { facts[ch.field] = ch.new; });
+    var card = h("article", { class: "ps-line ps-missing" }, [
+      h("p", { class: "ps-mc-badge" }, [P.icon("alert"), h("span", { text: t("ps_mc_badge") })]),
+      opts.person ? h("p", { class: "ps-person", text: line.person_name }) : null,
+      h("dl", { class: "ps-mc" }, [["ps_mc_date", "local_date"], ["ps_mc_unit", "property"], ["ps_mc_type", "service"], ["ps_field_cleaned_with", "cleaned_with"]].map(function (r) {
+        return h("div", null, [h("dt", { text: t(r[0]) }), h("dd", { text: fieldValueWords(r[1], facts[r[1]]) })]);
+      }))
+    ]);
+    card.appendChild(correctionBox(line.correction, line, opts.act !== false));
+    return card;
+  }
+
   function formView() {
     var h = P.h, t = P.t, f = V.s.form, line = f.line, v = f.values;
     var timed = isTimed(line);
-    var input = function (name, type, label, extra) {
-      var id = "ps-f-" + name;
-      var attrs = {
-        id: id, class: "ps-input", type: type, value: v[name], disabled: f.busy,
-        "aria-invalid": f.field === name || (name === "clock_out" && f.field === "clock_out") ? "true" : null,
-        on: { input: function (e) { v[name] = String(e.target.value || ""); } }
-      };
-      for (var k in (extra || {})) attrs[k] = extra[k];
-      return h("label", { class: "ps-field", for: id }, [h("span", { class: "ps-label", text: label }), h("input", attrs)]);
-    };
+    var input = function (name, type, label, extra) { return formInput(f, name, type, label, extra); };
     var svc = h("label", { class: "ps-field", for: "ps-f-service" }, [
       h("span", { class: "ps-label", text: t("ps_f_service") }),
       h("select", {
@@ -572,7 +738,7 @@
 
   /* what: approve, return (Cristy), reply (the supervisor), sup or reject (the supervisor, on a
      correction a cleaner entered before December 23, 2026). */
-  function decide(c, what, note) {
+  function decide(c, what, note, line) {
     if (V.s.acting) return;
     V.s.acting = c.correction_id;
     V.s.note = null;
@@ -589,7 +755,7 @@
       if (res.ok === true) {
         V.s.box = null;
         delete V.s.notes[c.correction_id];
-        V.s.note = { key: DONE[what], kind: "info" };
+        V.s.note = { key: what === "approve" && line && line.kind === MISSING ? "ps_mc_done" : DONE[what], kind: "info" };
         load();
       } else if (!lockFailure(res)) {
         if (V.s.box) V.s.box.err = errKey(res);
@@ -664,7 +830,7 @@
     var talk = thread(c);
     var out = h("div", { class: cls }, [
       h("p", { class: "ps-corr-status" }, [P.icon(closed || "clock"), h("strong", { text: c.words[L] })]),
-      changeList(c.changes),
+      line.kind === MISSING ? null : changeList(c.changes),
       talk,
       !talk && c.reason ? h("p", { class: "ps-corr-meta", text: t("ps_rev_reason", { reason: c.reason }) }) : null,
       !talk && c.entered_by ? h("p", { class: "ps-corr-meta", text: t("ps_rev_entered", { name: c.entered_by.name, date: momentWords(c.entered_by.at) }) }) : null,
@@ -679,8 +845,9 @@
     var id = c.correction_id, btns = [];
     if (line.can_reply) btns.push(button(t("ps_reply"), function () { openBox(c, "reply"); }));
     else if (line.can_approve && V.s.role === "owner") {
-      out.appendChild(noteField("ps-final-" + id, t("ps_final_note"), V.s.notes[id] || "", function (v) { V.s.notes[id] = v; }, t("ps_final_note_help")));
-      btns.push(button(t("ps_final_approve"), function () { decide(c, "approve", (V.s.notes[id] || "").trim()); }));
+      out.appendChild(noteField("ps-final-" + id, t("ps_final_note"), V.s.notes[id] || "", function (v) { V.s.notes[id] = v; },
+        t(line.kind === MISSING ? "ps_mc_note_help" : "ps_final_note_help")));
+      btns.push(button(t("ps_final_approve"), function () { decide(c, "approve", (V.s.notes[id] || "").trim(), line); }));
       if (line.can_return) btns.push(button(t("ps_return"), function () { openBox(c, "return"); }, true));
     } else if (line.can_approve) {
       btns.push(button(t("ps_approve"), function () { decide(c, "sup"); }), button(t("ps_reject"), function () { openBox(c, "reject"); }, true));
@@ -694,6 +861,7 @@
   function lineCard(line, opts) {
     var h = P.h, t = P.t, L = lang();
     opts = opts || {};
+    if (line.kind === MISSING && line.correction) return missingCard(line, opts);
     var red = line.red === true;
     var check = line.flag && line.flag.level === "check";
     var cls = "ps-line" + (red ? " ps-red" : check ? " ps-check" : "") + (line.on_hold ? " ps-held" : "");
@@ -840,6 +1008,13 @@
         return da < db ? -1 : da > db ? 1 : a.line_id < b.line_id ? -1 : 1;
       });
       mine.sort(function (a, b) { return (b.red ? 1 : 0) - (a.red ? 1 : 0); });
+      // The backend decides who may add one here, and refuses everybody else.
+      if (g.can_add_clean === true) {
+        card.appendChild(h("button", {
+          type: "button", class: "btn btn-primary ps-personbtn ps-mc-add", on: { click: function () { openAdd(g); } }
+        }, t("ps_mc_add")));
+      }
+      mine = (rv.missing_cleans || []).filter(function (l) { return l.person_id === g.person_id; }).concat(mine);
       card.appendChild(h("div", { class: "ps-lines ps-personlines" }, mine.map(function (l) { return lineCard(l, { act: !needsMe(rv, l) }); })));
     }
     return card;
@@ -876,7 +1051,9 @@
   function auditList(c) {
     var h = P.h, t = P.t;
     return h("ol", { class: "ps-audit" }, c.audit.map(function (a) {
-      var what = a.field && a.field !== "reason_only" ? t("ps_audit_change", { field: t("ps_field_" + a.field), old: fieldValueWords(a.field, a.old), new: fieldValueWords(a.field, a.new) }) : "";
+      var fact = a.field && a.field !== "reason_only" && a.field !== MISSING;
+      // A missing clean had no values before: its facts are only said.
+      var what = fact && !a.old && c.audit[0].field === MISSING ? t("ps_field_" + a.field) + ": " + fieldValueWords(a.field, a.new) : fact ? t("ps_audit_change", { field: t("ps_field_" + a.field), old: fieldValueWords(a.field, a.old), new: fieldValueWords(a.field, a.new) }) : "";
       return h("li", null, [
         h("p", { class: "ps-audit-head", text: t("ps_audit_" + a.event) + " · " + a.actor_name + " (" + t("ps_role_" + (ROLES.indexOf(a.role) !== -1 ? a.role : "cleaner")) + ")" }),
         h("p", { class: "ps-corr-meta", text: momentWords(a.at) }),
@@ -889,7 +1066,7 @@
   function finalView() {
     var h = P.h, t = P.t, rv = V.s.review;
     var byLine = {};
-    rv.lines.forEach(function (l) { byLine[l.line_id] = l; });
+    rv.lines.concat(rv.missing_cleans || []).forEach(function (l) { byLine[l.line_id] = l; });
     // Every region and every period: what waits for her, then what she sent back.
     var all = (rv.queue || rv.lines).filter(function (l) { return l.correction && l.can_approve; });
     var back = all.filter(function (l) { return l.correction.status === "returned"; });
@@ -903,7 +1080,7 @@
       var l = byLine[c.line_id];
       out.push(h("section", { class: "ps-auditcard" }, [
         h("p", { class: "ps-person", text: c.person_name + (l ? " · " + dayWords(l.date) + " · " + (l.property || "") : "") }),
-        h("p", { class: "ps-corr-meta", text: c.correction_id }),
+        h("p", { class: "ps-corr-meta", text: (l && l.kind === MISSING ? t("ps_mc_badge") + " · " : "") + c.correction_id }),
         auditList(c)
       ]));
     });
@@ -912,7 +1089,7 @@
 
   function statements() {
     var h = P.h, t = P.t, s = V.s;
-    if (s.form) return formView();
+    if (s.form) return s.form.missing ? addView() : formView();
     var out = [];
     if (s.note) out.push(h("div", { role: s.note.kind === "error" ? "alert" : "status" }, P.msgBox(s.note.kind === "error" ? "error" : "info", s.note.kind === "error" ? "alert" : "check", t(s.note.key))));
     var owner = !!(s.review && s.role === "owner");

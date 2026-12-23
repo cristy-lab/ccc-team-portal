@@ -45,6 +45,7 @@
  *     rate limit. The ?v= on reads.js changes with this version, so a phone that already opened
  *     Daily Reads downloads the new file instead of keeping the copy from 0.5.4-10.
  *   * The Division bundle (docs/API.md 21): the Status rule, kept once seen, never in SHELL.
+ *   * The Clients bundle (docs/API.md 23): the same rule. It holds words and code, never client data.
  *   * The Globe bundle (0.4.1), web/globe.js, web/globe.css and web/img/globe/world.json: the same
  *     rule again, and never in SHELL. Home asks for them after it has already drawn.
  *   * The Supplies bundle (0.5.4-8), web/supplies_i18n.js, web/supplies.js and web/supplies.css:
@@ -56,11 +57,11 @@
  *     phone at every release. They are kept in the runtime cache after a panel has opened once.
  *   * A push (0.3.7) shows exactly one notice, from data.title and data.body only. A tap opens its chat.
  */
-var CACHE_VERSION = "0.5.4-21";
+var CACHE_VERSION = "0.5.4-22";
 var SHELL_CACHE = "ccc-shell-" + CACHE_VERSION;
 var RUNTIME_CACHE = "ccc-runtime-" + CACHE_VERSION;
-var ASSET_VERSION = "0.5.4-21";
-var OPEN_RE = /^([do]:[A-Za-z0-9_.]{1,64}|g:[a-z0-9]+(-[a-z0-9]+)*)$/;
+var ASSET_VERSION = "0.5.4-22";
+var OPEN_RE = /^([do]:[A-Za-z0-9_.]{1,64}|[gc]:[a-z0-9]+(-[a-z0-9]+)*)$/;
 
 var SHELL = [
   "./",

@@ -123,3 +123,13 @@
 .ps-persontotal { font-size: 28px; font-weight: 800; line-height: 1.2; }
 .ps-personbtn { margin-top: 10px; width: 100%; }
 .ps-personlines { margin-top: 12px; }
+
+/* A missing clean (POP-174): the badge, the facts and the button in Team review. */
+.ps-missing { border: 2px solid var(--line-strong); }
+.ps-mc-badge { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; padding: 4px 12px; border-radius: 999px; background: var(--peach-tint); color: var(--progress-text); font-size: 15px; font-weight: 800; }
+.ps-mc-badge svg { flex: none; width: 18px; height: 18px; }
+.ps-mc { margin: 4px 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px 14px; }
+.ps-mc dt { font-size: 14px; color: var(--muted); }
+.ps-mc dd { margin: 0; font-size: 17px; font-weight: 700; line-height: 1.3; }
+.ps-form [role="alert"] { margin-top: 8px; }
+.ps-form select.ps-input, .ps-form input.ps-input { min-width: 0; max-width: 100%; }

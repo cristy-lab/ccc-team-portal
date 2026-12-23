@@ -659,11 +659,11 @@
     wishPending: {} // person id -> {emoji: true} while a wish is on its way
   };
 
-  var ROUTES = ["login", "choose", "verify", "home", "calendar", "request", "requests", "done", "training", "welcome", "messages", "chat", "status", "states", "values", "supplies", "wall", "pay", "reads", "division", "divisions", "regionhealth"];
-  var AUTH_ROUTES = { home: 1, calendar: 1, request: 1, requests: 1, done: 1, training: 1, welcome: 1, messages: 1, chat: 1, status: 1, states: 1, values: 1, supplies: 1, wall: 1, pay: 1, reads: 1, division: 1, divisions: 1, regionhealth: 1 };
+  var ROUTES = ["login", "choose", "verify", "home", "calendar", "request", "requests", "done", "training", "welcome", "messages", "chat", "status", "states", "values", "supplies", "wall", "pay", "reads", "division", "divisions", "regionhealth", "clients"];
+  var AUTH_ROUTES = { home: 1, calendar: 1, request: 1, requests: 1, done: 1, training: 1, welcome: 1, messages: 1, chat: 1, status: 1, states: 1, values: 1, supplies: 1, wall: 1, pay: 1, reads: 1, division: 1, divisions: 1, regionhealth: 1, clients: 1 };
   // states (0.4.0) is not here on purpose: it needs no dashboard, so a failing one cannot stop it.
   var DATA_ROUTES = { home: 1, calendar: 1, requests: 1 };
-  var OPEN_RE = /^([do]:[A-Za-z0-9_.]{1,64}|g:[a-z0-9]+(-[a-z0-9]+)*)$/;
+  var OPEN_RE = /^([do]:[A-Za-z0-9_.]{1,64}|[gc]:[a-z0-9]+(-[a-z0-9]+)*)$/;
   // The five state codes of Where we work (0.4.0), the five the backend's own table produces.
   var STATE_RE = /^(CA|FL|GA|HI|TN)$/;
   var currentRoute = null;
@@ -758,6 +758,9 @@
     if (route === "division" && !divOn("pick") && !divOn("done")) route = "home";
     if (route === "divisions" && !divOn("review")) route = "home";
     if (route === "done" && !state.lastRequest) route = "home";
+    // Client view (docs/API.md 23): a client has these three screens, and a cleaner or supervisor never has clients.
+    if (signedIn && isClient()) route = /^(messages|chat)$/.test(route) ? route : "clients";
+    else if (route === "clients" && !clientsOn()) route = "home";
     // A new hire's first visit: the message from the CEO comes before home and before any birthday celebration.
     if (route === "home" && signedIn && welcomeDue()) {
       route = "welcome";
@@ -779,6 +782,7 @@
     if (root.CCCStatus) root.CCCStatus.route(route);
     if (root.CCCReads) root.CCCReads.route(route);
     if (root.CCCDiv) root.CCCDiv.route(route);
+    if (root.CCCClients) root.CCCClients.route(route);
 
     var app = $("app");
     if (!app) return;
@@ -922,6 +926,7 @@
     if (root.CCCStatus) root.CCCStatus.reset();
     if (root.CCCReads) root.CCCReads.reset();
     if (root.CCCDiv) root.CCCDiv.reset();
+    if (root.CCCClients) root.CCCClients.reset();
     divLater = false;
     if (root.CCCPreview) root.CCCPreview.reset();
     if (root.CCCWall) root.CCCWall.reset();
@@ -945,7 +950,7 @@
   /* state.refreshing holds the token of the dashboard call in progress. */
   function refreshDashboard() {
     var token = state.token;
-    if (!token || state.refreshing === token) return Promise.resolve();
+    if (!token || state.refreshing === token || isClient()) return Promise.resolve();
     state.refreshing = token;
     return api("dashboard", { token: token }).then(function (res) {
       if (state.refreshing === token) state.refreshing = false;
@@ -968,6 +973,13 @@
       if (isAuthError(res)) {
         signOut("signin_again");
         return;
+      }
+      if (res.error && res.error.reason === "CLIENT") {
+        state.person = { id: (state.person || {}).id, client: true };
+        state.dash = null;
+        store.remove(K.dash);
+        store.setJSON(K.person, state.person);
+        return render();
       }
       state.loadError = errCode(res);
       state.netDown = state.loadError === "NETWORK";
@@ -1070,6 +1082,8 @@
     // Choose your division: the picker and the office review.
     division: { route: "division divisions", js: ["division_i18n.js", "division.js"] },
     regionhealth: { route: "regionhealth", js: ["regionhealth_i18n.js", "regionhealth.js"] },
+    // The client view: client accounts, the office and the owner.
+    clients: { route: "clients", js: ["clients_i18n.js", "clients.js"] },
     // 0.4.2: the owner preview controls, her phone only, like the Status bundle (13.14).
     preview: { route: "training", js: ["preview.js"] },
     letter: { route: "welcome", js: [] },
@@ -1716,7 +1730,10 @@
         sub: t("tile_reads_sub") }) : null,
       // Choose your division: the office and the owner only.
       divOn("review") ? tile({ route: "divisions", icon: "team", tone: "ti-lblue", title: t("tile_div_title"),
-        sub: t("tile_div_sub") }) : null
+        sub: t("tile_div_sub") }) : null,
+      // The client view: the office and the owner only.
+      clientsOn() ? tile({ route: "clients", icon: "briefcase", tone: "ti-blue", title: t("tile_clients_title"),
+        sub: t("tile_clients_sub") }) : null
     ]);
   }
 
@@ -1731,6 +1748,12 @@
   function divOn(k) {
     var d = state.dash && state.dash.division;
     return !!(d && d[k] === true);
+  }
+  /* Client accounts carry person.client; dashboard.clients.enabled is there for the office and owner only. */
+  function isClient() { return !!(state.person && state.person.client === true); }
+  function clientsOn() {
+    var c = state.dash && state.dash.clients;
+    return !!(c && c.enabled === true);
   }
   var divLater = false; // "Not now" on the picker, for this visit only
 
@@ -2965,6 +2988,11 @@
       h("div", { class: "page-head" }, [backButton("home"), h("h1", { text: t("tile_supplies_title") })]),
       bundleWait("supplies")
     ]);
+  };
+
+  SCREENS.clients = function () {
+    if (bundleReady("clients") && root.CCCClients) return root.CCCClients.screen();
+    return h("div", { class: "cl" }, [h("div", { class: "page-head" }, [h("h1", { text: t(isClient() ? "app_name" : "tile_clients_title") })]), bundleWait("clients")]);
   };
 
   /* Where we work (0.4.0): the whole screen comes from the States bundle, fetched when it opens. */

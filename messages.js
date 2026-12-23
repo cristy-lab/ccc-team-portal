@@ -29,7 +29,8 @@
       poll: { timer: 0, busy: false, active: 0, fails: 0, paused: false, wait: 0 }, dom: null,
       // 0.3.7: when the chat on screen was last active, a thread to open from a notice, the pictures
       // (by key, in memory only), and the picture being made on the settings screen.
-      hotAt: 0, pend: "", av: {}, avKeys: [], avGone: {}, avDead: {}, avWant: [], avAsking: null, pic: null, picNote: null
+      hotAt: 0, pend: "", av: {}, avKeys: [], avGone: {}, avDead: {}, avWant: [], avAsking: null, pic: null, picNote: null,
+      grp: null // the custom group on its settings screen (API 14.18), the office only
     };
   }
 
@@ -39,9 +40,12 @@
   function online() { return root.navigator.onLine !== false; }
   function inside() { return route === "messages" || route === "chat"; }
   function myRole() {
+    if (isClient()) return "client";
     var m = P.state.dash && P.state.dash.messages;
     return (V && V.list && V.list.role) || (m && m.role) || "cleaner";
   }
+  // A client account (API 23.5) has its client chats and nothing else.
+  function isClient() { return !!(P.state.person && P.state.person.client === true); }
   // Only the office reads my thread (API 14.2).
   function priv() { var o = V && V.list && V.list.office_thread; return myRole() === "supervisor" || !!(o && o.office_only); }
   // The private line (API 14.17): the id is the room.
@@ -93,7 +97,7 @@
 
   /* "Olivia, office" in a thread, "Ana S." for a cleaner. */
   function whoLine(m) {
-    var r = m.from.role, role = r === "office" ? t("msg_role_office") : r === "supervisor" ? t("msg_role_sup") : "";
+    var r = m.from.role, role = r === "office" ? t("msg_role_office") : r === "supervisor" ? t("msg_role_sup") : r === "client" && !isClient() ? t("msg_role_client") : "";
     return nameOf(m) + (role ? ", " + role : "");
   }
 
@@ -156,6 +160,7 @@
 
   /* On every Messages screen, never dismissible. */
   function banner(compact) {
+    if (isClient()) return null; // the safety lines are for the team
     var phone = officePhone(), m = /^\+1(\d{3})(\d{3})(\d{4})$/.exec(phone);
     // No break spaces keep the number on one line.
     var urgent = phone ? t("msg_urgent", { phone: m ? ["(" + m[1] + ")", m[2], m[3]].join("\u00a0") : phone }) : t("msg_urgent_none");
@@ -341,7 +346,7 @@
 
   /* Messages for a cleaner, the Inbox for staff. */
   function listScreen() {
-    var L = V.list, role = myRole(), staff = role !== "cleaner";
+    var L = V.list, role = myRole(), staff = role !== "cleaner" && role !== "client";
     var out = [heading(t(staff ? "msg_inbox" : "msg_title"), P.backButton("home")), banner(false)];
     if (!L) {
       out.push(V.err ? el("div", { class: "load-error" }, [P.msgBox("error", online() ? "alert" : "wifiOff", t(V.err)),
@@ -349,6 +354,14 @@
       return out;
     }
     out = out.concat(notes(), pushCard(false), meLink());
+    // Client chats (API 23.5), apart from every team group and always with their own label.
+    var cc = arr(L.client_chats), client = role === "client";
+    var chats = cc.length ? el("ul", { class: "msg-rows" }, cc.map(function (g) {
+      return row("c" + keyOf(g.thread_id), H.pickText(g.name, lang()), client ? [] : [tag(t("msg_client_chat"), "is-client")], "", g.last_at, g.unread,
+        function () { open(g.thread_id, { kind: "client", name: g.name }); });
+    })) : null;
+    var rules = el("p", { class: "msg-links" }, button("link-btn", t("msg_rules"), function () { view("rules"); }, { "data-k": "rules" }));
+    if (client) return out.concat(chats || el("p", { class: "empty", text: t("msg_client_none") }), rules);
     var own = L.office_thread, pv = L.private_thread, rooms = [];
     if (own && own.thread_id) {
       rooms.push(row("own", t("msg_office"), [], t(priv() ? "msg_office_sup" : "msg_office_cleaner"),
@@ -363,15 +376,17 @@
           function () { open(pv.thread_id, { kind: "priv" }); }, P.icon("lock")));
     }
     if (rooms.length) out.push(el("ul", { class: "msg-rows" }, rooms));
+    if (chats) out.push(el("h2", { class: "msg-h2", text: t("msg_client_chats") }), chats);
     // Groups first: 80 threads would bury them.
     var groups = arr(L.groups);
-    out.push(el("h2", { class: "msg-h2", text: t("msg_groups") }), groups.length ? el("ul", { class: "msg-rows" }, groups.map(function (g) {
+    out.push(el("h2", { class: "msg-h2", text: t("msg_groups") }), role === "office" ? newGroupButton() : null, groups.length ? el("ul", { class: "msg-rows" }, groups.map(function (g) {
       var labels = staff ? [tag(t(g.can_post ? "msg_can_write" : "msg_read_only"))] : g.can_post ? [] : [tag(t("msg_announce"))];
+      if (g.custom) labels = [tag(t("msg_cg_tag"))];
       return row("g" + keyOf(g.thread_id), H.pickText(g.name, lang()), labels, g.region || "", g.last_at, g.unread,
         function () { open(g.thread_id, { kind: "group", name: g.name }); });
     })) : el("p", { class: "empty", text: t("msg_no_groups") }));
     if (staff && L.inbox) out = out.concat(el("h2", { class: "msg-h2", text: t("msg_people") }), inbox(L.inbox, role));
-    out.push(el("p", { class: "msg-links" }, button("link-btn", t("msg_rules"), function () { view("rules"); }, { "data-k": "rules" })));
+    out.push(rules);
     return out;
   }
 
@@ -435,22 +450,232 @@
     return [
       heading(t("msg_new"), button("back-btn", [P.icon("chevronLeft"), el("span", { text: t("back") })], function () { view("list"); })),
       banner(false),
+      // This list opens one person's conversation. A group is made on its own screen (14.18).
+      myRole() === "office" ? el("p", { class: "msg-quiet", text: t("msg_cg_pick_hint") }) : null, myRole() === "office" ? newGroupButton() : null,
       el("label", { class: "field-label", for: "msg-q", text: t("msg_search") }), input, said,
       chips(box.regions, V.qRegion, function (r) { V.qRegion = r; refresh(); }), list
     ];
   }
 
+  /* ---- Custom groups (API 14.18), the office only. A new group starts with nobody. The region and role
+     chips only narrow the list; a person is picked by a tap on that person, and there is no "everyone". ---- */
+
+  function newGroupButton() {
+    return el("div", { class: "msg-new" }, button("btn btn-secondary", [P.icon("team"), t("msg_cg_new")], function () { openGroup(""); }, { "data-k": "newg" }));
+  }
+
+  function openGroup(tid) {
+    V.grp = { tid: tid, id: P.randomId(), name: "", es: "", picked: [], q: "", region: "", role: "", people: null, group: null, busy: false, err: null, note: null };
+    // The chat behind it is read again on the way back.
+    if (tid) { V.th = V.dom = null; V.msgs = []; }
+    loadGroup();
+    view("group");
+  }
+
+  function groupLeave() {
+    var G = V.grp;
+    V.grp = null;
+    if (G && G.tid) return open(G.tid, { kind: "group", name: G.group && G.group.name });
+    view("list");
+  }
+
+  /* One call of this screen. done(res) runs only while the same screen is still open. */
+  function groupCall(action, body, done) {
+    var G = V.grp, token = P.state.token;
+    body.token = token;
+    G.busy = true;
+    G.err = G.note = null;
+    P.api(action, body).then(function (res) {
+      if (!V || token !== P.state.token || V.grp !== G) return;
+      G.busy = false;
+      if (res.ok) done(G, res);
+      else if (!fatal(res)) {
+        var e = res.error;
+        G.err = { NO_TEXT: "msg_cg_no_name", DUPLICATE: "msg_cg_dup", TOO_LONG: "msg_cg_long", NOT_CUSTOM: "msg_not_found", NOT_OFFICE: "msg_cg_office",
+          NOT_FOUND: "msg_cg_gone" }[e.reason] || errKey(res);
+      }
+      if (V && V.grp === G) refresh(true);
+    });
+  }
+
+  function groupIs(G, g) {
+    G.group = g;
+    G.tid = g.thread_id;
+    G.name = g.name.en;
+    G.es = g.name.es === g.name.en ? "" : g.name.es;
+    G.picked = [];
+    // The list behind this screen, without asking for all of it again.
+    var L = V.list, x = arr(L.groups).filter(function (o) { return o.thread_id === g.thread_id; })[0];
+    if (!x) (L.groups = arr(L.groups)).unshift(x = { thread_id: g.thread_id, region: "", mode: "open", can_post: true, admin: true, custom: true, unread: 0, last_at: null });
+    x.name = g.name;
+    x.members = g.count;
+  }
+
+  function loadGroup() {
+    var body = {};
+    if (V.grp.tid) body.thread_id = V.grp.tid;
+    groupCall("messages_group_info", body, function (G, res) {
+      G.people = arr(res.people);
+      if (res.group) groupIs(G, res.group);
+    });
+  }
+
+  function groupName(G) { return G.name.replace(/\s+/g, " ").trim(); }
+
+  function groupField(G, k, label, id) {
+    var input = el("input", { id: id, class: "msg-search", type: "text", maxLength: 40, autocomplete: "off", "data-k": id, value: G[k],
+      on: { input: function () { G[k] = input.value; } } });
+    return [el("label", { class: "field-label", for: id, text: t(label) }), input];
+  }
+
+  function roleTag(p) { return p.role === "cleaner" ? null : tag(t(p.role === "office" ? "msg_office" : "msg_sup")); }
+
+  function groupSave() {
+    var G = V.grp, name = groupName(G), body = { name: name, name_es: G.es };
+    if (!name) {
+      G.err = "msg_cg_no_name";
+      refresh(true);
+      return quietFocus(doc.getElementById("msg-gname"));
+    }
+    if (G.tid) body.thread_id = G.tid;
+    else {
+      body.person_ids = G.picked.slice();
+      body.client_req_id = G.id;
+    }
+    groupCall("messages_group_save", body, function (now, res) {
+      var made = !now.tid, picked = now.picked;
+      groupIs(now, res.group);
+      if (made) return groupLeave();
+      now.picked = picked; // people checked but not added yet stay checked
+      now.note = t("msg_cg_saved");
+    });
+    refresh(true);
+  }
+
+  function groupAdd() {
+    var G = V.grp, n = G.picked.length;
+    groupCall("messages_group_member", { thread_id: G.tid, add: G.picked.slice() }, function (now, res) {
+      var name = now.name, es = now.es;
+      groupIs(now, res.group);
+      now.name = name; // a name typed and not saved yet stays typed
+      now.es = es;
+      now.note = t(n === 1 ? "msg_cg_added_1" : "msg_cg_added", { n: n });
+    });
+    refresh(true);
+  }
+
+  function groupRemove(m, opener) {
+    var q = t("msg_cg_rm_q", { name: m.name });
+    openDialog(q, [el("p", { class: "msg-dlg-q", text: q }), dialogButtons(t("msg_rm"), "msg-danger", function () {
+      closeDialog(true);
+      var G = V.grp;
+      groupCall("messages_group_member", { thread_id: G.tid, remove: [m.id] }, function (now, res) {
+        var name = now.name, es = now.es, picked = now.picked;
+        groupIs(now, res.group);
+        now.name = name;
+        now.es = es;
+        now.picked = picked;
+        now.note = t("msg_cg_removed", { name: m.name });
+      });
+      refresh(true);
+      quietFocus(doc.querySelector("#app h1"));
+    })], opener);
+  }
+
+  function groupScreen() {
+    var G = V.grp, made = !!G.tid, out = [heading(t(made ? "msg_cg_manage" : "msg_cg_new"),
+      button("back-btn", [P.icon("chevronLeft"), el("span", { text: t("back") })], groupLeave)), banner(true)];
+    if (G.err) out.push(el("div", { role: "alert" }, P.msgBox("error", "alert", t(G.err))));
+    if (!G.people) {
+      out.push(G.err ? P.retry(function () { loadGroup(); refresh(true); }) : P.loading(false));
+      return out;
+    }
+    out.push(el("p", { class: "msg-pic-note", role: "status", text: G.note || "" }));
+    out = out.concat(groupField(G, "name", "msg_cg_name", "msg-gname"), groupField(G, "es", "msg_cg_name_es", "msg-gname-es"));
+    if (made) {
+      var mem = arr(G.group.members);
+      out.push(button("btn btn-secondary", t("msg_cg_save"), groupSave, { "data-k": "gsave", disabled: G.busy }),
+        el("h2", { class: "msg-h2", text: t("msg_cg_in", { n: mem.length }) }),
+        mem.length ? el("ul", { class: "msg-rows msg-mems" }, mem.map(function (m) {
+          var b = button("link-btn msg-danger-text", t("msg_rm"), function () { groupRemove(m, b); },
+            { "aria-label": t("msg_cg_rm_named", { name: m.name }), "data-k": "rm" + keyOf(m.id), disabled: G.busy });
+          return el("li", { class: "msg-mem" }, [face("", m.name, 36), el("span", { class: "msg-row-main" }, [
+            el("span", { class: "msg-row-title" }, [m.name, roleTag(m), m.active === false ? tag(t("msg_cg_left")) : null]),
+            m.region ? el("span", { class: "msg-row-sub", text: m.region }) : null]), b]);
+        })) : el("p", { class: "empty", text: t("msg_cg_nobody") }));
+    }
+    out.push(el("p", { class: "msg-quiet", text: t("msg_cg_office_reads") }), el("h2", { class: "msg-h2", text: t(made ? "msg_cg_add" : "msg_cg_who") }),
+      el("p", { class: "msg-quiet", text: t(made ? "msg_cg_hint_add" : "msg_cg_hint") }));
+    return out.concat(groupPicker(G, made));
+  }
+
+  /* Search, filters and one check box a person. A check redraws only the count, so the list never jumps. */
+  function groupPicker(G, made) {
+    var inside = {}, regions = {}, list = el("ul", { class: "msg-picks" }), chosen = el("div", { class: "msg-chosen" }),
+      foot = el("div", { class: "msg-foot msg-gfoot" }), said = el("p", { class: "sr-only", role: "status" });
+    if (made) arr(G.group.members).forEach(function (m) { inside[m.id] = 1; });
+    var people = G.people.filter(function (p) { return !inside[p.id]; });
+    people.forEach(function (p) { if (p.region) regions[p.region] = 1; });
+    var input = el("input", { id: "msg-gq", class: "msg-search", type: "search", autocomplete: "off", "data-k": "gq", value: G.q,
+      on: { input: function () { G.q = input.value; rows(); } } });
+
+    function pick(id, on) {
+      G.picked = G.picked.filter(function (x) { return x !== id; }).concat(on ? id : []);
+      count();
+    }
+    function count() {
+      var n = G.picked.length, some = t(n ? n === 1 ? "msg_cg_picked_1" : "msg_cg_picked" : "msg_cg_picked_0", { n: n });
+      clear(chosen).appendChild(el("p", { class: "msg-pic-note", role: "status", text: some }));
+      if (n) chosen.appendChild(el("div", { class: "msg-chosen-row" }, people.filter(function (p) { return G.picked.indexOf(p.id) >= 0; }).map(function (p) {
+        return button("msg-chip", [p.name, P.icon("close")], function () { pick(p.id, false); rows(); quietFocus(input); }, { "aria-label": t("msg_cg_unpick", { name: p.name }) });
+      })));
+      clear(foot);
+      if (made && !n) return;
+      foot.appendChild(button("btn btn-primary", t(G.busy ? "msg_cg_wait" : made ? n === 1 ? "msg_cg_add_1" : "msg_cg_add_n" : n ? "msg_cg_create_n" : "msg_cg_create", { n: n }),
+        made ? groupAdd : groupSave, { "data-k": "ggo", disabled: G.busy }));
+    }
+    function rows() {
+      var q = fold(G.q).trim(), n = 0;
+      clear(list);
+      people.forEach(function (p) {
+        if ((G.region && p.region !== G.region) || (G.role && p.role !== G.role) || (q && fold(p.name).indexOf(q) < 0)) return;
+        n++;
+        var box = el("input", { type: "checkbox", "data-k": "p" + keyOf(p.id), on: { change: function () { pick(p.id, box.checked); } } });
+        box.checked = G.picked.indexOf(p.id) >= 0;
+        list.appendChild(el("li", null, el("label", { class: "msg-pick" }, [box, el("span", { class: "msg-row-main" }, [
+          el("span", { class: "msg-row-title" }, [p.name, roleTag(p)]), p.region ? el("span", { class: "msg-row-sub", text: p.region }) : null])])));
+      });
+      if (!n) list.appendChild(el("li", { class: "empty", text: t("msg_nobody") }));
+      said.textContent = n ? t("msg_found", { n: n }) : t("msg_nobody");
+    }
+    function filter(key, label, any, options) {
+      var bar = el("div", { class: "msg-chips", role: "group", "aria-label": t(label) }, [["", t(any)]].concat(options).map(function (o) {
+        return chip(o[1], G[key] === o[0], function (e) {
+          G[key] = o[0];
+          Array.prototype.forEach.call(bar.children, function (b) { b.setAttribute("aria-pressed", b === e.currentTarget ? "true" : "false"); });
+          rows();
+        }, "g" + key + keyOf(o[0]));
+      }));
+      return bar;
+    }
+    count();
+    rows();
+    return [chosen, el("label", { class: "field-label", for: "msg-gq", text: t("msg_search") }), input, said,
+      filter("role", "msg_cg_roles", "msg_cg_any_role", [["supervisor", t("msg_sups")], ["office", t("msg_office")], ["cleaner", t("msg_cg_cleaners")]]),
+      filter("region", "msg_regions", "msg_cg_any_region", Object.keys(regions).sort().map(function (r) { return [r, r]; })), list, foot];
+  }
+
   /* Before the first use on each phone, and for a new rules version. */
   function rulesScreen() {
-    var role = myRole();
+    var role = myRole(), client = role === "client";
     return [
       heading(t("msg_rules_title"), P.backButton("home")), banner(false),
       el("div", { class: "msg-rules" }, [
-        role === "office" ? null : el("p", { text: t(priv() ? "msg_reads_sup" : "msg_reads_cleaner") }),
+        role === "office" || client ? null : el("p", { text: t(priv() ? "msg_reads_sup" : "msg_reads_cleaner") }),
         el("p", { text: t("msg_reads_group") }), el("p", { text: t("msg_record") }), el("p", { text: t("msg_tr_note") }),
         el("h2", { class: "msg-h2", text: t("msg_rules_head") }),
-        el("ul", null, (role === "office" ? [1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5, 6, 7]).map(function (n) { return el("li", { text: t("msg_rule" + n + (n === 5 && (role !== "cleaner" || priv()) ? "_sup" : "")) }); })),
-        el("p", { text: t("msg_screenshot") }),
+        el("ul", null, (client ? [1, 3] : role === "office" ? [1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5, 6, 7]).map(function (n) { return el("li", { text: t("msg_rule" + n + (n === 5 && (role !== "cleaner" || priv()) ? "_sup" : "")) }); })),
+        client ? null : el("p", { text: t("msg_screenshot") }),
         button("btn btn-primary", t("msg_ok"), function () {
           H.store.set(rulesKey(), RULES_V);
           view("list");
@@ -784,6 +1009,7 @@
     if (L.office_thread && L.office_thread.thread_id === id) hint = { kind: "own" };
     if (L.private_thread && L.private_thread.thread_id === id) hint = { kind: "priv" };
     arr(L.groups).forEach(function (g) { if (g.thread_id === id) hint = { kind: "group", name: g.name }; });
+    arr(L.client_chats).forEach(function (g) { if (g.thread_id === id) hint = { kind: "client", name: g.name }; });
     arr(L.inbox && L.inbox.threads).forEach(function (p) {
       if (p.thread_id === id) hint = { kind: "direct", name: p.name, region: p.region, supervisor: p.supervisor === true, avatar: p.avatar };
     });
@@ -794,7 +1020,7 @@
   function zeroUnread(tid) {
     var L = V.list, cut = 0;
     if (!L) return;
-    [L.office_thread, L.private_thread].concat(arr(L.groups), arr(L.inbox && L.inbox.threads)).forEach(function (x) {
+    [L.office_thread, L.private_thread].concat(arr(L.groups), arr(L.client_chats), arr(L.inbox && L.inbox.threads)).forEach(function (x) {
       if (x && x.thread_id === tid) {
         if (x.waiting === undefined) cut += x.unread || 0;
         else if (x.waiting && x.unread > 0) cut += 1;
@@ -814,7 +1040,7 @@
         V.head = Number(res.head) || 0;
         V.err = null;
         if (dm) dm.push = res.push === true;
-        if (route === "messages" && V.view !== "pick" && !midCrop()) refresh();
+        if (route === "messages" && V.view !== "pick" && V.view !== "group" && !midCrop()) refresh();
         return plan();
       }
       if (fatal(res)) return;
@@ -860,8 +1086,10 @@
 
   function lastSeq() { return V.msgs.length ? V.msgs[V.msgs.length - 1].seq : 0; }
 
-  function own() { return V.th ? V.th.kind !== "group" && !V.th.person : V.hint.kind === "own" || V.hint.kind === "priv"; }
-  function isGroup() { return V.th ? V.th.kind === "group" : V.hint.kind === "group"; }
+  function own() { return V.th ? !isGroup() && !V.th.person : V.hint.kind === "own" || V.hint.kind === "priv"; }
+  function isGroup() { return /^(group|client)$/.test((V.th || V.hint).kind); }
+  /* A client chat as the team sees it: labelled at the top, in the note and above the box. */
+  function clientChat() { return V.tid.charAt(0) === "c" && !isClient(); }
 
   function chatScreen() {
     var th = V.th, person = (th && th.person) || V.hint, title, note, sub = null;
@@ -870,10 +1098,11 @@
       note = pvt() || priv() ? "msg_office_sup" : "msg_office_cleaner";
     } else if (isGroup()) {
       title = H.pickText((th && th.name) || V.hint.name, lang());
-      note = "msg_group_note";
-      // 0.3.7: who is in the group, with their pictures.
-      sub = th && th.members > 0 ? el("p", { class: "msg-sub" }, button("link-btn", t("msg_members", { n: th.members }), function (e) { members(e.currentTarget); },
-        { "data-k": "mem" })) : null;
+      note = clientChat() ? "msg_client_note" : th && th.custom ? "msg_cg_note" : "msg_group_note";
+      // 0.3.7: who is in the group, with their pictures. A custom group: and its settings, for the office (14.18).
+      sub = th ? el("p", { class: "msg-sub" }, [th.members > 0 ? button("link-btn", t("msg_members", { n: th.members }), function (e) { members(e.currentTarget); },
+        { "data-k": "mem" }) : null, th.custom && myRole() === "office" ? button("link-btn", t("msg_cg_manage"), function () { openGroup(V.tid); }, { "data-k": "gman" }) : null]) : null;
+      if (clientChat()) sub = [el("p", { class: "msg-sub" }, tag(t("msg_client_chat"), "is-client")), sub];
     } else {
       title = String(person.name || "");
       sub = el("p", { class: "page-sub msg-sub" }, [V.list.avatars ? avatar(person.avatar, title, 36) : null,
@@ -882,7 +1111,7 @@
     }
     var d = V.dom = { top: el("div", { class: "msg-top" }), list: el("ol", { class: "msg-list", "aria-label": t("msg_list"), tabindex: "-1" }), note: el("div"),
       live: el("p", { class: "sr-only", "aria-live": "polite" }) };
-    var out = [heading(title, P.backButton("messages"), [sub, el("p", { class: "page-sub", text: t(note) })]), banner(true), d.top, d.list, d.note, d.live];
+    var out = [heading(title, P.backButton("messages"), [].concat(sub, el("p", { class: "page-sub", text: t(note) }))), banner(true), d.top, d.list, d.note, d.live];
     if (!th) d.list.appendChild(el("li", null, P.loading(false)));
     else out.push(th.can_post === true ? composer() : el("p", { class: "msg-ro", text: t("msg_ro") }));
     drawAll();
@@ -1132,7 +1361,7 @@
       clear(list);
       if (!res.ok) return fatal(res) || list.appendChild(el("li", { class: "msg-quiet", text: t(errKey(res)) }));
       arr(res.members).forEach(function (m) {
-        var name = String(m.name || ""), r = m.role === "office" ? "msg_office" : m.role === "supervisor" ? "msg_sup" : "";
+        var name = String(m.name || ""), r = m.role === "office" ? "msg_office" : m.role === "supervisor" ? "msg_sup" : m.role === "client" && !isClient() ? "msg_client" : "";
         // A tappable picture here, so the office can open and remove a bad one without opening the person's thread.
         list.appendChild(el("li", { class: "msg-mem" }, [V.list.avatars ? avatar(m.avatar, name, 36, true) : null, el("span", { class: "msg-row-title", text: name }),
           r ? tag(t(r)) : null, m.you === true ? tag(t("msg_you")) : null]));
@@ -1202,7 +1431,8 @@
       read();
       if (d.list.lastChild) d.list.lastChild.focus();
     });
-    d.band = pvt() ? el("p", { class: "msg-band" }, [P.icon("lock"), el("span", { text: t("msg_priv_band") })]) : null;
+    d.band = pvt() ? el("p", { class: "msg-band" }, [P.icon("lock"), el("span", { text: t("msg_priv_band") })])
+      : clientChat() ? el("p", { class: "msg-band is-client" }, [P.icon("alert"), el("span", { text: t("msg_client_band") })]) : null;
     return el("div", { class: "msg-foot" }, [d.band, d.below, d.off, d.prev,
       el("form", { class: "msg-comp", novalidate: true, on: { submit: function (e) {
         e.preventDefault();
@@ -1565,6 +1795,8 @@
     V.head = Number(res.head) || V.head;
     if (res.inbox && L.inbox) res.inbox.people = L.inbox.people;
     ["office_thread", "private_thread", "inbox", "groups", "badge"].forEach(function (k) { if (res[k] != null) L[k] = res[k]; });
+    // Sent only to somebody who is in one, so an answer with a badge and no key means none are left.
+    if (res.badge != null) L.client_chats = arr(res.client_chats);
     if (!tid || tid !== V.tid || !V.dom) return route === "messages" && V.view === "list" && refresh();
     V.msgs.forEach(function (m) { known[m.seq] = 1; });
     arr(res.messages).filter(isMsg).forEach(function (m) { if (!known[m.seq]) fresh.push(m); });
@@ -1646,6 +1878,9 @@
     } else if (!rulesOk() || V.view === "rules") {
       cls = "rules";
       body = rulesScreen();
+    } else if (V.view === "group" && V.grp && V.list) {
+      cls = "group";
+      body = groupScreen();
     } else if (r === "chat" && V.tid) {
       cls = "chat";
       if (!V.th && !V.busy) loadThread();
@@ -1680,9 +1915,11 @@
     prepareWallPhoto: prepareWall,
     /* Outside Messages polling stops and home gets the badge. */
     route: function (r) {
-      var was = inside();
+      var was = inside(), other = r !== route;
       route = r;
       if (!V) return;
+      // The phone's own Back closes the group settings, like the button.
+      if (other && V.view === "group") { V.view = "list"; V.grp = null; }
       if (r !== "chat") V.dom = null;
       if (r !== "chat") V.hotAt = 0;
       if (inside()) {

@@ -35,8 +35,10 @@
     feed_post: 1, feed_hide: 1,
     // The wall, Instagram style (docs/API.md section 18): each writes under the script lock.
     feed_comment: 1, feed_comment_hide: 1, feed_report: 1, feed_avatar_set: 1, feed_avatar_remove: 1,
-    // Division groups and the office's review of reports (18.12, 18.13), the same lock.
-    feed_group_save: 1, feed_group_member: 1, feed_report_resolve: 1 };
+    // Groups and reports (18.12, 18.13, 14.18), the same lock.
+    feed_group_save: 1, feed_group_member: 1, feed_report_resolve: 1, messages_group_save: 1, messages_group_member: 1,
+    // Section 23, a sheet write under the script lock.
+    client_chat_save: 1 };
   var PHOTO_TIMEOUT_MS = 90000;
   /* 0.5.4: a wall photo carries its full size original too, up to about 10 MB in the body, so it
      gets three minutes. On a slow phone connection the upload itself is most of that. */
@@ -48,6 +50,8 @@
      client_request_id, so the backend answers with what it already saved. */
   var RETRY_ACTIONS = { ping: 1, dashboard: 1, request: 1, state_interest: 1, wish: 1, trainings: 1, training_start: 1, training_submit: 1, training_ack: 1,
     messages_list: 1, messages_thread: 1, messages_send: 1, messages_hide: 1, messages_photo: 1, messages_members: 1,
+    /* Section 23: two reads. client_chat_save is not here: the office taps Save again. */
+    client_view: 1, client_chat_options: 1,
     push_register: 1, push_unregister: 1, profile_photo_set: 1, profile_photo_remove: 1, profile_photos: 1,
     /* 0.5.1, the team wall. feed_post is safe to send twice because it carries client_post_id and
        Feed.gs answers a repeat with the post it already saved. feed_react toggles, so a retry of a
@@ -58,9 +62,9 @@
        play again rather than the phone quietly downloading it twice. */
     feed_profile: 1, feed_comments: 1, feed_avatars: 1, feed_comment: 1, feed_comment_hide: 1, feed_report: 1,
     feed_avatar_set: 1, feed_avatar_remove: 1,
-    /* 18.12 and 18.13: reads, and office writes that answer the same the second time (a group of
-       that name, already in, already out, nothing left open). */
-    feed_groups: 1, feed_reports: 1, feed_group_save: 1, feed_group_member: 1, feed_report_resolve: 1 };
+    /* 18.12, 18.13 and 14.18: reads, and office writes safe to repeat. */
+    feed_groups: 1, feed_reports: 1, feed_group_save: 1, feed_group_member: 1, feed_report_resolve: 1,
+    messages_group_info: 1, messages_group_save: 1, messages_group_member: 1 };
 
   function netError(message) {
     return { ok: false, error: { code: "NETWORK", message: message || "network error" } };

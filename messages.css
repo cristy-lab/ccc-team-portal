@@ -26,6 +26,7 @@
 .msg-row-shut .msg-row { border-style: dashed; background: none; box-shadow: none; }
 .msg-tag { display: inline-block; margin: 2px 0 0 6px; padding: 1px 8px; border-radius: 999px; font-size: 13px; font-weight: 700; line-height: 1.5; white-space: nowrap; background: var(--lblue-tint); color: var(--text); }
 .msg-tag.is-wait { background: var(--peach-tint); color: var(--progress-text); }
+.msg-tag.is-client { background: var(--blue-tint); color: var(--text); border: 2px solid var(--blue); }
 .msg-new { margin: 0 0 14px; }
 .msg-links { margin-top: 20px; text-align: center; }
 .msg-paused { width: 100%; min-height: 48px; margin: 0 0 12px; border: 2px dashed var(--line-strong); border-radius: 14px; background: none; font-weight: 700; }
@@ -85,6 +86,7 @@
 /* The band: which room she is in, above the box (0.4.4) */
 .msg-band { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; padding: 8px 12px; border-radius: 12px; background: var(--lblue-tint); color: var(--text); font-size: 15px; font-weight: 700; }
 .msg-band svg { width: 20px; height: 20px; }
+.msg-band.is-client { background: var(--blue-tint); border: 2px solid var(--blue); }
 .msg-prev { display: flex; gap: 12px; align-items: center; margin: 0 0 10px; }
 .msg-frame.is-prev { flex: none; width: 88px; aspect-ratio: 1; }
 .msg-prev p { font-size: 15px; font-weight: 600; }
@@ -145,3 +147,16 @@
 .msg-big { display: grid; place-items: center; margin: 0 0 12px; }
 .msg-big img { display: block; width: 256px; max-width: 100%; aspect-ratio: 1; border-radius: 16px; }
 .msg-danger-text { color: var(--danger-text); }
+
+/* Custom groups (docs/API.md 14.18): the settings, the picker and what is checked so far */
+.msg.is-group .msg-mem { flex-wrap: nowrap; }
+.msg.is-group .msg-tag { margin: 2px 0 0 6px; }
+.msg-picks { list-style: none; margin: 0 0 8px; padding: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
+.msg-picks > li + li { border-top: 1px solid var(--line); }
+.msg-picks > .empty { padding: 14px; }
+.msg-pick { display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 8px 14px; cursor: pointer; }
+.msg-pick input { flex: none; width: 24px; height: 24px; margin: 0; accent-color: var(--primary-bg); }
+.msg-chosen-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
+.msg-chosen .msg-chip { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; white-space: normal; }
+.msg-chosen .msg-chip svg { flex: none; width: 16px; height: 16px; }
+.msg-gfoot:empty { display: none; }
