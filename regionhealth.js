@@ -16,40 +16,41 @@
   var RULES = { window: 7, green: 80, yellow: 60, tight: 10,
     levers: { guest: [6, 40], recleans: [8, 40], complaints: [10, 40], inspections: [5, 30] } };
 
-  /* The built in sample (config/region_health_sample.json): zeros, blanks and colors left out, each step once. */
+  /* config/region_health_sample.json, short: points and inspection steps worked out, no missed list. A row:
+   * region, score, staffing, spots, note, guest, recleans, complaints, inspections done, total, steps. */
   var SAMPLE = /* SAMPLE START */{"steps":[
 ["Stay fully staffed","Mantén el equipo completo"],
 ["Close out 1 open reclean and confirm it with a photo inspection","Cierra 1 relimpieza pendiente y confírmala con una inspección con fotos"],
 ["Keep client complaints at zero","Mantén en cero las quejas de clientes"],
 ["Reach out to the guest who was unhappy and log the fix","Comunícate con 1 huésped que no quedó conforme y registra la solución"],
-["Keep every scheduled inspection completed in Breezeway","Mantén completas todas las inspecciones programadas en Breezeway"],
 ["Keep recleans at zero this week","Mantén las relimpiezas en cero esta semana"],
 ["Do a final walkthrough before you leave so every guest is happy","Haz un recorrido final antes de salir para que cada huésped quede feliz"],
 ["Add 1 backup cleaner so the schedule is not tight (tight staffing keeps the region out of Green)","Suma 1 persona de respaldo para que el horario no quede justo (con personal justo la región no llega a Verde)"],
 ["Follow up with the client on 1 complaint within 24 hours","Da seguimiento a 1 queja de cliente en menos de 24 horas"],
 ["Fill 2 open cleaner spots (understaffed turns the region Red)","Cubre 2 puestos de limpieza abiertos (la falta de personal pone la región en Rojo)"],
 ["Reach out to the 2 guests who were unhappy and log the fix","Comunícate con 2 huéspedes que no quedaron conformes y registra la solución"],
-["Keep new issues at zero so the score climbs 10 points back to Green (80 or more)","Mantén en cero los problemas nuevos para que el puntaje suba 10 puntos hasta Verde (80 o más)"],
-["Complete the 2 missed inspections in Breezeway","Completa las 2 inspecciones pendientes en Breezeway"],
+["Keep new issues at zero so the score climbs # points back to Green (80 or more)","Mantén en cero los problemas nuevos para que el puntaje suba # puntos hasta Verde (80 o más)"],
 ["Follow up with the client on 2 complaints within 24 hours","Da seguimiento a 2 quejas de clientes en menos de 24 horas"],
 ["Close out 3 open recleans and confirm each with a photo inspection","Cierra 3 relimpiezas pendientes y confirma cada una con una inspección con fotos"],
-["Keep new issues at zero so the score climbs 40 points back to Green (80 or more)","Mantén en cero los problemas nuevos para que el puntaje suba 40 puntos hasta Verde (80 o más)"],
 ["Tell the office how staffed the region is this week","Avísale a la oficina cómo está el personal de la región esta semana"]
 ],"regions":[
-{"region":"Jacksonville","score":86,"staffing_status":"ok","guest_issues":1,"recleans":1,"lever_guest":6,"lever_recleans":8,"inspections_completed":18,"inspections_total":18,"path":[0,1,2,3,4]},
-{"region":"St. Augustine","score":100,"staffing_status":"ok","inspections_completed":12,"inspections_total":12,"path":[0,5,2,6,4]},
-{"region":"South Florida","score":79,"staffing_status":"tight","open_spots":1,"staffing_note":"One cleaner out this week","complaints":1,"lever_staffing":11,"lever_complaints":10,"path":[7,8]},
-{"region":"Memphis","score":49,"staffing_status":"understaffed","open_spots":2,"staffing_note":"Two open spots since the holidays","recleans":1,"lever_staffing":43,"lever_recleans":8,"inspections_completed":9,"inspections_total":9,"path":[9,1,4]},
-{"region":"Athens","score":70,"staffing_status":"ok","guest_issues":2,"recleans":1,"complaints":1,"lever_guest":12,"lever_recleans":8,"lever_complaints":10,"path":[8,1,10,11]},
-{"region":"California","score":40,"staffing_status":"ok","guest_issues":1,"recleans":3,"complaints":2,"lever_guest":6,"lever_recleans":24,"lever_complaints":20,"inspections_completed":10,"inspections_total":12,"lever_inspections":10,"path":[12,13,14,3,15]},
-{"region":"Hawaii","score":100,"staffing_status":"unknown","path":[16,5,2,6]},
-{"region":"Arizona","score":82,"staffing_status":"ok","recleans":1,"complaints":1,"lever_recleans":8,"lever_complaints":10,"path":[0,1,8,6]}
+["Jacksonville",86,"ok",0,"",1,1,0,18,18,[0,1,2,3]],
+["St. Augustine",100,"ok",0,"",0,0,0,12,12,[0,4,2,5]],
+["South Florida",79,"tight",1,"One cleaner out this week",0,0,1,null,null,[6,7]],
+["Memphis",49,"understaffed",2,"Two open spots since the holidays",0,1,0,9,9,[8,1]],
+["Athens",70,"ok",0,"",2,1,1,null,null,[7,1,9,10]],
+["California",40,"ok",0,"",1,3,2,10,12,[11,12,3,10]],
+["Hawaii",100,"unknown",0,"",0,0,0,null,null,[13,4,2,5]],
+["Arizona",82,"ok",0,"",0,1,1,null,null,[0,1,7,5]]
 ]}/* SAMPLE END */;
-  SAMPLE = SAMPLE.regions.map(function (r) {
-    [0, 1].forEach(function (l) { r[l ? "path_es" : "path_en"] = r.path.map(function (n) { return SAMPLE.steps[n][l]; }); });
-    r.region_key = r.region.toLowerCase().replace(/[^a-z]+/g, "_");
-    r.updated_at = "2026-12-21T12:00:00Z"; r.window_days = 7; r.source = "sample";
-    return r;
+  SAMPLE = SAMPLE.regions.map(function (x) {
+    var g = x[5] * 6, c = x[6] * 8, q = x[7] * 10, i = (x[9] - x[8]) * 5;
+    function path(l) { return x[10].map(function (n) { return SAMPLE.steps[n][l].replace("#", 80 - x[1]); }); }
+    return { region: x[0], region_key: x[0].toLowerCase().replace(/[^a-z]+/g, "_"), score: x[1], staffing_status: x[2],
+      open_spots: x[3], staffing_note: x[4], guest_issues: x[5], recleans: x[6], complaints: x[7],
+      lever_guest: g, lever_recleans: c, lever_complaints: q, lever_inspections: i, lever_staffing: 100 - g - c - q - i - x[1],
+      inspections_completed: x[8], inspections_total: x[9], path_en: path(0), path_es: path(1),
+      updated_at: "2026-12-21T12:00:00Z", window_days: 7, source: "sample" };
   });
 
   function t(key, vars) { return P.t(key, vars); }
@@ -72,12 +73,23 @@
     return str(s && typeof s == "object" ? "" : s, 2e3).replace(/<[^<>|]*\|([^<>]*)>/g, "$1").replace(/<[^<>]*>/g, " ")
       .replace(/[a-z][\w+.-]*:\/\/\S*|\bwww\.\S*|\S*\.(com|net|org|io|co|app|ly|me|us)\b\S*|\$\s*\d[\d,.]*/gi, " ").replace(/\s+/g, " ").trim().slice(0, n);
   }
+  function read(v, max, one) {
+    return (Array.isArray(v) ? v : []).map(function (x) { return one(x || {}); }).filter(Boolean).slice(0, max);
+  }
   function incidents(v) {
-    return (Array.isArray(v) ? v : []).map(function (x) {
-      x = x || {};
+    return read(v, 12, function (x) {
       var u = plain(x.unit, 80), s = plain(x.summary, 320);
       return KINDS.indexOf(x.category) + 1 && u && s ? { kind: x.category, unit: u, date: plain(x.date, 20), text: s, es: plain(x.summary_es, 480) } : 0;
-    }).filter(Boolean).slice(0, 12);
+    });
+  }
+  /* Missed inspections (POP-170). The link is checked again, as in portalRhBreezewayUrl_. */
+  var BZ = /^https:\/\/app\.breezeway\.io\/(?!\S*(?:[Tt]oken|[Pp]ass|[Ss]ecret|[Kk]ey|[Aa]uth)\w*=)[A-Za-z0-9._~\/?#=&%+,:;-]*$/;
+  function missed(v) {
+    return read(v, 60, function (x) {
+      var w = plain(x.assignee, 60), u = x.breezeway_url, p = plain(x.property, 80);
+      return p && { unit: p, date: plain(x.date, 20), who: /^(unassigned|sin asignar)$/i.test(w) ? "" : w,
+        url: typeof u == "string" && u.length <= 300 && BZ.test(u) ? u : "", text: plain(x.title, 100) };
+    });
   }
   /* "2026-12-17" or "Dec 17" both show as "Dec 17", "17 dic" in Spanish. */
   function day(s) {
@@ -130,7 +142,8 @@
       path_es: items(r.path_es),
       updated: str(r.updated_at, 40),
       window: num(r.window_days, 1, 90, RULES.window),
-      inc: incidents(r.incidents)
+      inc: incidents(r.incidents),
+      miss: missed(r.missed_inspections)
     };
   }
 
@@ -282,7 +295,7 @@
     if (r.spots && (r.staffing === "understaffed" || r.staffing === "tight")) {
       staffVal += ", " + (r.spots === 1 ? t("rh_spots_1") : t("rh_spots_n", { n: r.spots }));
     }
-    var flag = r.staffing === "understaffed" ? ["bad", "rh_forced_red"] : r.staffing === "tight" ? ["warn", "rh_capped"] : null;
+    var flag = r.staffing === "understaffed" ? ["bad", "rh_forced_red", "red"] : r.staffing === "tight" ? ["warn", "rh_capped", "yellow"] : null;
     return el("div", { class: "rh-levers-wrap" }, [
       el("h4", { class: "rh-levers-h", text: t("rh_levers") }),
       el("ul", { class: "rh-levers" }, [
@@ -292,7 +305,7 @@
         lever("complaints", count(r.complaints), r.lv.complaints, issueTone(r.lv.complaints)),
         inspLever(r)
       ]),
-      flag ? el("p", { class: "rh-flag rh-t-" + flag[0] }, [shape(flag[0] === "bad" ? "red" : "yellow"), el("span", { text: t(flag[1]) })]) : null,
+      flag ? el("p", { class: "rh-flag rh-t-" + flag[0] + " rh-c-" + flag[2] }, [shape(flag[2]), el("span", { text: t(flag[1]) })]) : null,
       r.note ? el("p", { class: "rh-note", text: r.note }) : null
     ]);
   }
@@ -302,24 +315,40 @@
       el("div", { class: "rh-card-head" }, [el("h3", { class: "rh-name", text: r.region }), badge(r.color)]),
       gauge(r, d),
       levers(r),
+      missedList(r),
       happened(r),
       staffToggle(r)
     ]);
   }
 
-  /* The week's recleans, guest issues and client complaints; nothing when there are none. */
-  function happened(r) {
-    if (!r.inc.length) return null;
-    return el("details", { class: "rh-inc", open: !!V.open[r.key], on: { toggle: function (e) { V.open[r.key] = e.target.open; } } }, [
-      el("summary", { class: "rh-inc-h", text: t("rh_inc_title", { n: r.inc.length }) }),
-      el("ul", { class: "rh-inc-list" }, r.inc.map(function (x) {
-        return el("li", { class: "rh-inc-row", "data-kind": x.kind }, [
-          el("p", { class: "rh-inc-top" }, [el("span", { class: "rh-inc-kind", text: t("rh_k_" + x.kind) }),
+  /* A folding list under the levers; nothing when it is empty. */
+  function fold(cls, id, open, title, note, list, more) {
+    if (!list.length) return null;
+    return el("details", { class: cls, open: id in V.open ? V.open[id] : open, on: { toggle: function (e) { V.open[id] = e.target.open; } } }, [
+      el("summary", { class: "rh-inc-h", text: title }),
+      note ? el("p", { class: "rh-inc-sum", text: note }) : null,
+      el("ul", { class: "rh-inc-list" }, list.map(function (x) {
+        return el("li", { class: cls + "-row rh-inc-row", "data-kind": x.kind }, [
+          el("p", { class: "rh-inc-top" }, [x.kind ? el("span", { class: "rh-inc-kind", text: t("rh_k_" + x.kind) }) : null,
             el("span", { class: "rh-inc-unit", text: x.unit }), x.date ? el("span", { class: "rh-inc-date", text: day(x.date) }) : null]),
-          el("p", { class: "rh-inc-sum", text: lang() === "es" && x.es || x.text })
-        ]);
+          x.text ? el("p", { class: "rh-inc-sum", text: lang() === "es" && x.es || x.text }) : null
+        ].concat(more ? more(x) : []));
       }))
     ]);
+  }
+
+  /* The week's recleans, guest issues and client complaints. */
+  function happened(r) {
+    return fold("rh-inc", r.key, false, t("rh_inc_title", { n: r.inc.length }), "", r.inc);
+  }
+
+  /* Each missed inspection with its person and Breezeway link. A short list starts open. */
+  function missedList(r) {
+    var n = r.miss.length, all = Math.max(n, r.insp ? r.insp.missed : 0), go = t("rh_miss_open");
+    return fold("rh-miss", r.key + " miss", n < 6, t("rh_miss_title", { n: all }), n < all ? t("rh_miss_part", { n: n, m: all }) : "", r.miss, function (x) {
+      return [el("p", { class: "rh-who" }, [t("rh_miss_who") + " ", el("b", { text: x.who || t("rh_miss_none") })]),
+        x.url ? el("a", { class: "rh-open", href: x.url, target: "_blank", rel: "noopener noreferrer", "aria-label": go + ", " + x.unit, text: go }) : null];
+    });
   }
 
   function summary(d) {
