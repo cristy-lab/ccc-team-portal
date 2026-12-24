@@ -16,8 +16,9 @@
     set: function (fn, ms) { return root.setTimeout(fn, ms); },
     clear: function (id) { root.clearTimeout(id); }
   };
-  // restoring: a focus the code puts back, not a tap.
-  var V = null, route = null, dlg = null, wired = false, popping = false, queued = null, restoring = false;
+  // restoring: a focus the code puts back, not a tap. WA: reactions, receipts, typing and group admins
+  // (messages_whatsapp.js, POP-177).
+  var WA = null, V = null, route = null, dlg = null, wired = false, popping = false, queued = null, restoring = false;
 
   /* All Messages holds, in memory only. */
   function blank() {
@@ -30,7 +31,8 @@
       // 0.3.7: when the chat on screen was last active, a thread to open from a notice, the pictures
       // (by key, in memory only), and the picture being made on the settings screen.
       hotAt: 0, pend: "", av: {}, avKeys: [], avGone: {}, avDead: {}, avWant: [], avAsking: null, pic: null, picNote: null,
-      grp: null // the custom group on its settings screen (API 14.18), the office only
+      grp: null, // the custom group on its settings screen (API 14.18), the office and the group's admins
+      wa: null // POP-177: the reactions, receipts and typing of the chat on screen
     };
   }
 
@@ -108,7 +110,7 @@
       return { PHOTOS: "msg_photo_limit", VIEWS: "msg_views_limit", PROFILE: "msg_pic_limit", AVATARS: "msg_av_views" }[r] || "msg_limit";
     }
     if (c === "FORBIDDEN") {
-      return { PHOTOS_OFF: "msg_photos_off", MESSAGES_OFF: "msg_off", READ_ONLY: "msg_ro", NOT_FOUND: "msg_not_found", AVATARS_OFF: "msg_pic_off" }[r] || "error_server";
+      return { PHOTOS_OFF: "msg_photos_off", MESSAGES_OFF: "msg_off", READ_ONLY: V && V.th && V.th.custom ? "msg_cg_ro" : "msg_ro", NOT_FOUND: "msg_not_found", AVATARS_OFF: "msg_pic_off" }[r] || "error_server";
     }
     if (c === "VALIDATION" && e.field === "photo") return "msg_bad_photo";
     if (c === "NETWORK") return online() ? "error_network" : "msg_offline";
@@ -457,7 +459,7 @@
     ];
   }
 
-  /* ---- Custom groups (API 14.18), the office only. A new group starts with nobody. The region and role
+  /* ---- Custom groups (API 14.18): the office, and since POP-177 the admins of that group. A new group starts with nobody. The region and role
      chips only narrow the list; a person is picked by a tap on that person, and there is no "everyone". ---- */
 
   function newGroupButton() {
@@ -492,13 +494,23 @@
       else if (!fatal(res)) {
         var e = res.error;
         G.err = { NO_TEXT: "msg_cg_no_name", DUPLICATE: "msg_cg_dup", TOO_LONG: "msg_cg_long", NOT_CUSTOM: "msg_not_found", NOT_OFFICE: "msg_cg_office",
-          NOT_FOUND: "msg_cg_gone" }[e.reason] || errKey(res);
+          NOT_FOUND: "msg_cg_gone", ADMIN_FIXED: "msg_cg_fixed", TOO_SMALL: "msg_cg_small" }[e.reason] || errKey(res);
       }
       if (V && V.grp === G) refresh(true);
     });
   }
 
   function groupIs(G, g) {
+    // No settings come back to somebody who just stopped being an admin of it, or left it.
+    if (!g) {
+      V.grp = null;
+      V.note = "msg_cg_no_admin";
+      arr(V.list.groups).forEach(function (o) { if (o.thread_id === G.tid) delete o.manage; });
+      V.tid = "";
+      V.view = "list";
+      loadList();
+      return route === "chat" ? P.goBack("messages") : view("list");
+    }
     G.group = g;
     G.tid = g.thread_id;
     G.name = g.name.en;
@@ -509,6 +521,7 @@
     if (!x) (L.groups = arr(L.groups)).unshift(x = { thread_id: g.thread_id, region: "", mode: "open", can_post: true, admin: true, custom: true, unread: 0, last_at: null });
     x.name = g.name;
     x.members = g.count;
+    if (g.mode) x.mode = g.mode;
   }
 
   function loadGroup() {
@@ -518,6 +531,19 @@
       G.people = arr(res.people);
       if (res.group) groupIs(G, res.group);
     });
+  }
+
+  /* POP-177: one change of the settings that keeps what is typed and checked. */
+  function groupChange(action, body, said) {
+    groupCall(action, body, function (now, res) {
+      var kept = [now.name, now.es, now.picked];
+      groupIs(now, res.group);
+      now.name = kept[0];
+      now.es = kept[1];
+      now.picked = kept[2];
+      now.note = said();
+    });
+    refresh(true);
   }
 
   function groupName(G) { return G.name.replace(/\s+/g, " ").trim(); }
@@ -568,16 +594,7 @@
     var q = t("msg_cg_rm_q", { name: m.name });
     openDialog(q, [el("p", { class: "msg-dlg-q", text: q }), dialogButtons(t("msg_rm"), "msg-danger", function () {
       closeDialog(true);
-      var G = V.grp;
-      groupCall("messages_group_member", { thread_id: G.tid, remove: [m.id] }, function (now, res) {
-        var name = now.name, es = now.es, picked = now.picked;
-        groupIs(now, res.group);
-        now.name = name;
-        now.es = es;
-        now.picked = picked;
-        now.note = t("msg_cg_removed", { name: m.name });
-      });
-      refresh(true);
+      groupChange("messages_group_member", { thread_id: V.grp.tid, remove: [m.id] }, function () { return t("msg_cg_removed", { name: m.name }); });
       quietFocus(doc.querySelector("#app h1"));
     })], opener);
   }
@@ -594,14 +611,17 @@
     out = out.concat(groupField(G, "name", "msg_cg_name", "msg-gname"), groupField(G, "es", "msg_cg_name_es", "msg-gname-es"));
     if (made) {
       var mem = arr(G.group.members);
-      out.push(button("btn btn-secondary", t("msg_cg_save"), groupSave, { "data-k": "gsave", disabled: G.busy }),
-        el("h2", { class: "msg-h2", text: t("msg_cg_in", { n: mem.length }) }),
+      out.push(button("btn btn-secondary", t("msg_cg_save"), groupSave, { "data-k": "gsave", disabled: G.busy }));
+      out = out.concat(WA ? WA.modes(G) : []);
+      out.push(el("h2", { class: "msg-h2", text: t("msg_cg_in", { n: mem.length }) }),
         mem.length ? el("ul", { class: "msg-rows msg-mems" }, mem.map(function (m) {
           var b = button("link-btn msg-danger-text", t("msg_rm"), function () { groupRemove(m, b); },
             { "aria-label": t("msg_cg_rm_named", { name: m.name }), "data-k": "rm" + keyOf(m.id), disabled: G.busy });
           return el("li", { class: "msg-mem" }, [face("", m.name, 36), el("span", { class: "msg-row-main" }, [
-            el("span", { class: "msg-row-title" }, [m.name, roleTag(m), m.active === false ? tag(t("msg_cg_left")) : null]),
-            m.region ? el("span", { class: "msg-row-sub", text: m.region }) : null]), b]);
+            el("span", { class: "msg-row-title" }, [m.name, roleTag(m), WA && WA.adminTag(m), m.active === false ? tag(t("msg_cg_left")) : null]),
+            m.region ? el("span", { class: "msg-row-sub", text: m.region }) : null, WA && WA.adminButton(G, m)]),
+          // Only the office takes out the office, or whoever made the group.
+          m.fixed && myRole() !== "office" ? null : b]);
         })) : el("p", { class: "empty", text: t("msg_cg_nobody") }));
     }
     out.push(el("p", { class: "msg-quiet", text: t("msg_cg_office_reads") }), el("h2", { class: "msg-h2", text: t(made ? "msg_cg_add" : "msg_cg_who") }),
@@ -982,7 +1002,7 @@
     var n = blank();
     // A tapped notice can open a chat straight from the picture screen (0.3.8): the photo goes with it.
     dropPic();
-    ["th", "msgs", "older", "photo", "note", "orig", "menu", "below", "readTo", "readSent", "want", "view", "busy", "hotAt"].forEach(function (k) { V[k] = n[k]; });
+    ["th", "msgs", "older", "photo", "note", "orig", "menu", "below", "readTo", "readSent", "want", "view", "busy", "hotAt", "wa"].forEach(function (k) { V[k] = n[k]; });
     V.tid = tid;
     V.hint = hint || {};
     zeroUnread(tid);
@@ -1049,9 +1069,11 @@
     });
   }
 
-  function loadThread(before) {
+  /* again: everything on screen is read anew, so nothing hidden or erased meanwhile stays. */
+  function loadThread(before, again) {
     var tid = V.tid, token = P.state.token, body = { token: token, thread_id: tid };
     if (before) body.before = before;
+    if (WA) body.rx = 0; // says that this app knows reactions, receipts and typing
     V.busy = true;
     P.api("messages_thread", body).then(function (res) {
       if (!V || token !== P.state.token || V.tid !== tid) return;
@@ -1065,7 +1087,8 @@
       V.th = res.thread || {};
       V.older = res.older;
       V.note = null;
-      V.msgs = merge(V.msgs, list);
+      V.msgs = merge(again ? [] : V.msgs, list);
+      if (WA) WA.thread(res);
       if (before) {
         refresh();
         return root.scrollBy(0, doc.documentElement.scrollHeight - height);
@@ -1099,9 +1122,9 @@
     } else if (isGroup()) {
       title = H.pickText((th && th.name) || V.hint.name, lang());
       note = clientChat() ? "msg_client_note" : th && th.custom ? "msg_cg_note" : "msg_group_note";
-      // 0.3.7: who is in the group, with their pictures. A custom group: and its settings, for the office (14.18).
+      // 0.3.7: who is in the group, with their pictures. A custom group: and its settings, for the office and its admins (14.18).
       sub = th ? el("p", { class: "msg-sub" }, [th.members > 0 ? button("link-btn", t("msg_members", { n: th.members }), function (e) { members(e.currentTarget); },
-        { "data-k": "mem" }) : null, th.custom && myRole() === "office" ? button("link-btn", t("msg_cg_manage"), function () { openGroup(V.tid); }, { "data-k": "gman" }) : null]) : null;
+        { "data-k": "mem" }) : null, WA && WA.autoButton(), th.custom && (myRole() === "office" || th.manage === true) ? button("link-btn", t("msg_cg_manage"), function () { openGroup(V.tid); }, { "data-k": "gman" }) : null]) : null;
       if (clientChat()) sub = [el("p", { class: "msg-sub" }, tag(t("msg_client_chat"), "is-client")), sub];
     } else {
       title = String(person.name || "");
@@ -1113,7 +1136,8 @@
       live: el("p", { class: "sr-only", "aria-live": "polite" }) };
     var out = [heading(title, P.backButton("messages"), [].concat(sub, el("p", { class: "page-sub", text: t(note) }))), banner(true), d.top, d.list, d.note, d.live];
     if (!th) d.list.appendChild(el("li", null, P.loading(false)));
-    else out.push(th.can_post === true ? composer() : el("p", { class: "msg-ro", text: t("msg_ro") }));
+    else if (th.can_post === true) out.push(composer());
+    else out.push(WA && WA.on() ? WA.typingLine() : null, el("p", { class: "msg-ro", text: t(th.custom ? "msg_cg_ro" : "msg_ro") }));
     drawAll();
     return out;
   }
@@ -1153,18 +1177,20 @@
   }
 
   function bubble(m, first) {
-    var pending = !!m.state, mine = m.from.you === true, pics = !mine && V.list.avatars;
+    var pending = !!m.state, mine = m.from.you === true, pics = !mine && V.list.avatars, gone = m.erased === true;
     var kids = [el("p", mine ? { class: "sr-only", text: t("msg_you") } : { class: "msg-who", text: whoLine(m) })];
-    if (m.photo) kids.push(pic(m));
+    if (gone) kids.push(el("p", { class: "msg-erased", text: t("msg_erased") }));
+    else if (m.photo) kids.push(pic(m));
     var meta = el("div", { class: "msg-meta" }, el("span", { text: timeText(m.at) + (m.state === "sending" ? " · " + t("msg_sending") : "") }));
-    var li = el("li", { class: "msg-b" + (mine ? " is-own" : "") + (pics ? " has-av" : ""), tabindex: "-1", "data-seq": pending ? null : m.seq },
+    var li = el("li", { class: "msg-b" + (mine ? " is-own" : "") + (pics ? " has-av" : "") + (gone ? " is-erased" : ""), tabindex: "-1", "data-seq": pending ? null : m.seq },
       [pics && first ? avatar(m.from.avatar, String(m.from.name || ""), 28) : null, el("div", { class: "msg-bub" }, kids.concat(words(m))), meta]);
+    if (gone) return li; // nothing left to react to, hide, copy or translate
     if (m.state === "failed") {
       li.appendChild(el("p", { class: "msg-fail", role: "alert" }, [t("msg_not_sent"), " ",
         button("link-btn", t("msg_retry"), function () { push(m); }, { "data-k": "retry" + m.id })]));
     }
-    // Admins: office anywhere, a group's supervisors but not on an office message.
-    if (!pending && V.th.admin === true && (myRole() === "office" || m.from.role !== "office")) {
+    // Hide message: the owner only (API 14.9, POP-177), which the backend says with thread.admin.
+    if (!pending && V.th.admin === true) {
       var isOpen = V.menu === m.seq;
       meta.appendChild(button("msg-more", P.icon("dots"), function () {
         V.menu = isOpen ? null : m.seq;
@@ -1178,14 +1204,16 @@
         li.appendChild(hideBtn);
       }
     }
+    if (WA) WA.dress(li, m, meta);
     return li;
   }
 
-  /* In the reader's language with a switch, but the reader's own words as written first. */
+  /* In the reader's language with a switch, but the reader's own words as written first. In a group with
+     Auto translate off (POP-177) everything is as written first, and the switch shows the translation. */
   function words(m) {
     if (!m.text) return [];
     var L = lang(), tr = m.tr && m.tr.lang === L && typeof m.tr.text === "string" && m.tr.text ? m.tr : null;
-    var flip = !!V.orig[m.seq], showTr = m.lang !== L && !!tr && (m.from.you === true ? flip : !flip);
+    var flip = !!V.orig[m.seq], auto = m.from.you !== true && (!WA || WA.auto()), showTr = m.lang !== L && !!tr && auto !== flip;
     var out = [el("p", { class: "msg-text", lang: showTr ? L : /^(en|es)$/.test(m.lang) ? m.lang : null, text: showTr ? tr.text : m.text })];
     if (m.lang !== L && !m.state) {
       out.push(tr ? button("msg-tr", t(showTr ? "msg_translated" : "msg_see_tr"), function () {
@@ -1280,6 +1308,7 @@
     doc.body.appendChild(box);
     P.inert(true);
     dlg = { el: box, opener: opener };
+    if (WA) WA.placed(box, cls);
     try {
       var st = root.history.state;
       root.history.pushState({ cccIdx: ((st && st.cccIdx) || 0) + 1, msgDlg: 1 }, "", root.location.href);
@@ -1364,7 +1393,7 @@
         var name = String(m.name || ""), r = m.role === "office" ? "msg_office" : m.role === "supervisor" ? "msg_sup" : m.role === "client" && !isClient() ? "msg_client" : "";
         // A tappable picture here, so the office can open and remove a bad one without opening the person's thread.
         list.appendChild(el("li", { class: "msg-mem" }, [V.list.avatars ? avatar(m.avatar, name, 36, true) : null, el("span", { class: "msg-row-title", text: name }),
-          r ? tag(t(r)) : null, m.you === true ? tag(t("msg_you")) : null]));
+          r ? tag(t(r)) : null, m.admin === true && m.role !== "office" && V.th && V.th.custom ? tag(t("msg_cg_admin")) : null, m.you === true ? tag(t("msg_you")) : null]));
       });
       seeAv();
     });
@@ -1390,17 +1419,53 @@
     });
   }
 
+  /* The photo of a message out of the phone's memory. */
+  function noPics(m) {
+    [[V.thumbs, V.thumbKeys], [V.fulls, V.fullKeys]].forEach(function (c) {
+      var key = V.tid + "|" + m.seq, i = c[1].indexOf(key);
+      delete c[0][key];
+      if (i >= 0) c[1].splice(i, 1);
+    });
+  }
+
+  /* Erased (API 14.21): the words, the translation and the photo leave the phone too, and what is open about
+     the message closes. The bubble stays and says so. */
+  function wipe(seqs) {
+    var a = doc.activeElement, here = a && a.closest && a.closest("[data-seq]"), about = dlg && dlg.opener && dlg.opener.closest && dlg.opener.closest("[data-seq]"), n = 0;
+    V.msgs.forEach(function (m) {
+      if (m.erased === true || seqs.indexOf(m.seq) < 0) return;
+      noPics(m);
+      ["want", "rev", "asking"].forEach(function (k) { delete m[k]; });
+      m.erased = true;
+      m.text = m.lang = "";
+      m.tr = m.photo = null;
+      m.reactions = [];
+      delete V.orig[m.seq];
+      if (V.menu === m.seq) V.menu = null;
+      if (about && +about.getAttribute("data-seq") === m.seq) closeDialog(true);
+      n++;
+    });
+    if (!n || !V.dom) return;
+    drawList();
+    here = here || about;
+    var next = here && V.dom.list.querySelector('[data-seq="' + here.getAttribute("data-seq") + '"]');
+    if (next && doc.activeElement === doc.body) quietFocus(next);
+    say(t("msg_erased"));
+  }
+
+  function say(text) {
+    var live = V.dom.live;
+    live.textContent = "";
+    Promise.resolve().then(function () { live.textContent = text; });
+  }
+
   /* Hidden messages off the screen; focus: to the next one, or the heading. */
   function drop(seqs, focus) {
     var at = -1;
     V.msgs = V.msgs.filter(function (m, i) {
       if (seqs.indexOf(m.seq) < 0) return true;
       if (at < 0) at = i;
-      [[V.thumbs, V.thumbKeys], [V.fulls, V.fullKeys]].forEach(function (c) {
-        var key = V.tid + "|" + m.seq, i = c[1].indexOf(key);
-        delete c[0][key];
-        if (i >= 0) c[1].splice(i, 1);
-      });
+      noPics(m);
       return false;
     });
     if (at < 0) return;
@@ -1416,6 +1481,7 @@
       placeholder: t("msg_write"), "aria-describedby": "msg-count", on: { input: function () {
         V.drafts[V.tid] = d.ta.value;
         sizeBox();
+        if (WA) WA.wrote(d.ta.value);
       } } });
     d.ta.value = V.drafts[V.tid] || "";
     d.file = el("input", { type: "file", accept: "image/*", hidden: true, tabindex: "-1", on: { change: picked } });
@@ -1433,7 +1499,7 @@
     });
     d.band = pvt() ? el("p", { class: "msg-band" }, [P.icon("lock"), el("span", { text: t("msg_priv_band") })])
       : clientChat() ? el("p", { class: "msg-band is-client" }, [P.icon("alert"), el("span", { text: t("msg_client_band") })]) : null;
-    return el("div", { class: "msg-foot" }, [d.band, d.below, d.off, d.prev,
+    return el("div", { class: "msg-foot" }, [WA && WA.on() ? WA.typingLine() : null, d.band, d.below, d.off, d.prev,
       el("form", { class: "msg-comp", novalidate: true, on: { submit: function (e) {
         e.preventDefault();
         send();
@@ -1643,6 +1709,7 @@
     V.photo = V.note = null;
     drawAll();
     heat(); // at Send, not at the answer
+    if (WA) WA.sent();
     push(item);
     toBottom();
     d.ta.focus();
@@ -1757,6 +1824,7 @@
     var token = P.state.token, tid = route === "chat" && V.th ? V.tid : "", body = { token: token, since: V.head };
     if (tid) body.thread_id = tid;
     if (tid && V.readTo > V.readSent) body.read = V.readTo;
+    if (tid && V.wa) body.rx = V.wa.rx;
     p.busy = true;
     P.api("messages_poll", body).then(function (res) {
       if (!V || token !== P.state.token) return;
@@ -1777,7 +1845,7 @@
       if (body.read) V.readSent = Math.max(V.readSent, body.read);
       if (res.reset) {
         loadList();
-        if (tid && tid === V.tid) loadThread();
+        if (tid && tid === V.tid) loadThread(0, true);
       } else if (res.changed) {
         apply(res, tid);
         p.active = clock.now();
@@ -1785,6 +1853,7 @@
         V.head = Number(res.head) || V.head;
         if (was >= 3) redrawNotes();
       }
+      if (tid && tid === V.tid && !res.reset && WA) WA.poll(res); // after the new messages are in
       plan();
     });
   }
@@ -1806,9 +1875,8 @@
     V.hotAt = clock.now(); // news in the chat on screen, from anyone: live chat (the poll plans next)
     zeroUnread(tid);
     drawList();
-    var theirs = fresh.filter(function (m) { return !m.from.you; }), said = V.dom.live;
-    said.textContent = "";
-    if (theirs.length) Promise.resolve().then(function () { said.textContent = t("msg_live", { name: nameOf(theirs[theirs.length - 1]) }); });
+    var theirs = fresh.filter(function (m) { return !m.from.you && !m.erased; });
+    say(theirs.length ? t("msg_live", { name: nameOf(theirs[theirs.length - 1]) }) : "");
     if (bottom) { toBottom(); read(); } else if (theirs.length) { V.below = true; drawComp(); }
   }
 
@@ -1850,6 +1918,21 @@
     var icons = P.icons;
     icons.camera = [["path", { d: "M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z" }], ["circle", { cx: 12, cy: 13, r: 4 }]];
     icons.send = [["path", { d: "M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z" }]];
+    // The tools messages_whatsapp.js works with.
+    WA = root.CCCMsgWA && root.CCCMsgWA({
+      V: function () { return V; }, t: t, el: el, button: button, tag: tag, named: named, avatar: function (k, n, size) { return avatar(k, n, size, true); }, pictures: seeAv,
+      open: openDialog, close: closeDialog, yesNo: dialogButtons, focus: quietFocus, errKey: errKey, fatal: fatal, change: groupChange,
+      loading: function () { return P.loading(false); }, me: function () { return P.state.person && P.state.person.id; },
+      warm: function (now) { if (now) heat(); else V.hotAt = clock.now(); },
+      note: function (key) { V.note = key; drawNote(); },
+      now: function () { return clock.now(); }, store: function () { return H.store; }, wipe: wipe, isGroup: isGroup,
+      // The words change their length: whoever was at the newest message stays there.
+      redraw: function (said) { var b = atBottom(); V.orig = {}; refresh(); if (b) toBottom(); say(said); },
+      api: function (action, body, done) {
+        var token = body.token = P.state.token;
+        P.api(action, body).then(function (res) { if (done && V && token === P.state.token) done(res); });
+      }
+    });
     icons.dots = [5, 12, 19].map(function (x) { return ["circle", { cx: x, cy: 12, r: 1.6 }]; });
   }
 

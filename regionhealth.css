@@ -62,12 +62,11 @@
 .rh-summary { margin: 0 0 18px; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .rh-sum {
   display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 10px; align-items: center;
-  padding: 12px; border-radius: var(--radius-sm);
+  padding: 12px; border-radius: var(--radius-sm); border-top: 4px solid var(--c);
 }
 .rh-sum-shape { grid-row: span 2; width: 28px; height: 28px; }
 .rh-sum-n { font-size: 28px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
 .rh-sum-label { font-size: 14px; font-weight: 700; color: var(--muted); }
-.rh-sum { border-top: 4px solid var(--c); }
 @media (max-width: 359px) {
   .rh-sum { grid-template-columns: 1fr; justify-items: center; text-align: center; padding: 10px 4px; }
   .rh-sum-shape { grid-row: auto; width: 22px; height: 22px; }
@@ -79,9 +78,10 @@
 @media (min-width: 640px) { .rh-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (min-width: 1000px) { .rh-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 
-.rh-card {
-  position: relative; padding: 16px; border-radius: var(--radius); overflow: hidden;
-}
+/* One's own regions only (POP-180) */
+.rh-mine .rh-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); max-width: 740px; }
+
+.rh-card { position: relative; padding: 16px; border-radius: var(--radius); overflow: hidden; }
 .rh-card::before { content: ""; position: absolute; inset-inline: 0; inset-block-start: 0; height: 5px; background: var(--c); }
 .rh-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .rh-name { font-size: 20px; margin: 0; }
@@ -136,9 +136,7 @@
 @media (min-width: 1000px) { .rh-lower { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: start; } }
 .rh-path-list { gap: 12px; }
 @media (min-width: 640px) and (max-width: 999px) { .rh-path-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.rh-step {
-  padding: 14px 14px 12px 18px; border-radius: var(--radius-sm); position: relative; overflow: hidden;
-}
+.rh-step { padding: 14px 14px 12px 18px; border-radius: var(--radius-sm); position: relative; overflow: hidden; }
 .rh-step::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: 5px; background: var(--c); }
 .rh-step-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .rh-step-name { font-size: 18px; margin: 0; }
@@ -147,9 +145,7 @@
 .rh-step-items { margin: 0; padding-inline-start: 20px; display: grid; gap: 4px; }
 .rh-step-items li::marker { color: var(--muted); }
 
-.rh-legend {
-  padding: 16px; border-radius: var(--radius);
-}
+.rh-legend { padding: 16px; border-radius: var(--radius); }
 .rh-legend p { margin: 12px 0 6px; }
 .rh-leg-colors { margin-top: 8px; gap: 8px; }
 .rh-leg-row { display: flex; align-items: flex-start; gap: 10px; }
@@ -161,7 +157,7 @@
   .rh-sweep .rh-needle { animation: none; }
 }
 
-/* The darker diamond background (Cristy, December 21, 2026), this screen only. */
+/* The darker diamond background, this screen only. */
 [data-screen="regionhealth"],
 [data-screen="regionhealth"] body {
   background-color: #06051A;
@@ -171,7 +167,7 @@
     url(img/regionhealth-diamonds.svg),
     linear-gradient(180deg, #0B0A26 0%, #06051A 55%, #030210 100%);
   background-repeat: no-repeat, no-repeat, repeat, no-repeat;
-  background-attachment: fixed, fixed, fixed, fixed;
+  background-attachment: fixed;
 }
 .rh :is(.rh .back-btn, .rh .page-head h1, .rh-path > .rh-h2, .rh-regions > .rh-h2) { color: #F4F3FB; }
 .rh :is(.rh-sub, .rh-path > .rh-muted, .rh > .rh-muted) { color: #CBC8E6; }

@@ -59,10 +59,10 @@
  *     phone at every release. They are kept in the runtime cache after a panel has opened once.
  *   * A push (0.3.7) shows exactly one notice, from data.title and data.body only. A tap opens its chat.
  */
-var CACHE_VERSION = "0.5.4-25";
+var CACHE_VERSION = "0.5.4-26";
 var SHELL_CACHE = "ccc-shell-" + CACHE_VERSION;
 var RUNTIME_CACHE = "ccc-runtime-" + CACHE_VERSION;
-var ASSET_VERSION = "0.5.4-25";
+var ASSET_VERSION = "0.5.4-26";
 var OPEN_RE = /^([do]:[A-Za-z0-9_.]{1,64}|[gc]:[a-z0-9]+(-[a-z0-9]+)*)$/;
 
 var SHELL = [
@@ -81,6 +81,7 @@ var SHELL = [
   "letter.css?v=" + ASSET_VERSION,
   "party.css?v=" + ASSET_VERSION,
   "messages_i18n.js?v=" + ASSET_VERSION,
+  "messages_whatsapp.js?v=" + ASSET_VERSION,
   "messages.js?v=" + ASSET_VERSION,
   "messages.css?v=" + ASSET_VERSION,
   "push_i18n.js?v=" + ASSET_VERSION,

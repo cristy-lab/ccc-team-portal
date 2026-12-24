@@ -9,6 +9,7 @@ html[data-holiday] body { position: relative; isolation: isolate; }
 .hd-layer, .hd-banner {
   --hd-gold: #B98A2F; --hd-gold-hi: #E9CF8E; --hd-champagne: #CFA876; --hd-silver: #8E9AB4;
   --hd-tree1: #2F7D62; --hd-tree2: #0F4A3C; --hd-flake: #7FA6D3; --hd-hill: #FFFFFF; --hd-hill-far: #E9F2FC;
+  --hd-coat: #96603A; --hd-antler: #6B4A2E;
 }
 .hd-christmas { background: linear-gradient(#D3E5F8, #EAF3FC 45%, #F7FAFE); }
 .hd-newyear { background: radial-gradient(90% 40% at 50% 0%, #FFFDF7, transparent), linear-gradient(#F6EAD2, #FBF5E9 50%, #F3E6CC); }
@@ -30,7 +31,7 @@ html[data-holiday] { --hd-page: #F6F6F6; }
   to { transform: translate(6px, 101%); }
 }
 @keyframes hd-turn { to { transform: rotate(360deg); } }
-.hd-hills { left: 0; bottom: 0; width: 100%; height: 150px; }
+.hd-hills { left: 0; bottom: 0; width: 100%; height: calc(var(--hd-foot) + 30px); }
 .hd-hill { fill: var(--hd-hill); }
 .hd-hill-far { fill: var(--hd-hill-far); }
 
@@ -51,21 +52,90 @@ html[data-holiday] { --hd-page: #F6F6F6; }
   0%, 100% { opacity: 0.15; transform: scale(0.5); }
   50% { opacity: 1; transform: scale(1.05); }
 }
-.hd-t1 { left: -14px; bottom: 106px; width: 142px; }
-.hd-t2 { right: -26px; bottom: 112px; width: 122px; }
+.hd-t1 { left: -14px; bottom: calc(var(--hd-foot) - 8px); width: 142px; }
+.hd-t2 { right: -26px; bottom: calc(var(--hd-foot) - 6px); width: 122px; }
 .hd-t3, .hd-t4 { display: none; }
-@media (max-width: 359px) { .hd-t1 { bottom: 122px; } .hd-t2 { bottom: 126px; } }
 /* The delete key has no face of its own, so a tree behind it needs one. */
 [data-holiday="christmas"] .key-del { background: var(--surface); border-color: var(--line); }
 
-/* Santa, on the snow beside the last line of the screen. */
-.hd-s1 { right: 8px; bottom: 6px; width: 46px; }
+/* Santa in his sleigh, on a strip of its own right under the keypad: over the last two lines of the
+   screen, under the trees. --hd-foot is where that strip starts, from the bottom of the page. The script
+   measures it at the keypad; the screens with no keypad keep the room here, over Cristy and Clara. */
+.hd-layer { --hd-foot: calc(216px + env(safe-area-inset-bottom)); }
+.hd-sleigh { left: 50%; margin-left: -105px; bottom: calc(var(--hd-foot) - 71px); width: 210px; height: 59px; overflow: visible; }
+[data-holiday="christmas"] .app { padding-bottom: calc(224px + env(safe-area-inset-bottom)); }
+[data-holiday="christmas"][data-screen="login"] .app { padding-bottom: calc(22px + env(safe-area-inset-bottom)); }
+[data-holiday="christmas"] .login-help { margin-top: 78px; }
+.hd-coat { fill: var(--hd-coat); }
+.hd-leg, .hd-antler, .hd-runner, .hd-rim, .hd-rein { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.hd-leg { stroke: var(--hd-coat); stroke-width: 5; }
+.hd-far { opacity: 0.7; }
+.hd-antler { stroke: var(--hd-antler); stroke-width: 2.6; }
+.hd-runner, .hd-rim { stroke: var(--hd-gold); stroke-width: 4; }
+.hd-rein { stroke: var(--hd-gold); stroke-width: 1.8; }
+.hd-ride, .hd-deer > g { animation: hd-bob 2.8s ease-in-out infinite; }
+.hd-deer:nth-of-type(2) > g { animation-delay: -0.9s; } .hd-deer:nth-of-type(3) > g { animation-delay: -1.8s; }
 .hd-mark .hd-white { stroke: #C9BFCB; stroke-width: 0.9; }
 .hd-red { fill: #B3202E; } .hd-white { fill: #FFFCFA; } .hd-skin { fill: #F3C6A5; } .hd-ink { fill: #2A2030; }
 .hd-tache { stroke: #E3DDE2; stroke-width: 0.8; }
 .hd-nose { fill: #E2977A; } .hd-blush { fill: #EFA08C; opacity: 0.7; } .hd-sack { fill: #7C5530; }
 .hd-wave { transform-origin: 90px 84px; animation: hd-wave 3.2s ease-in-out infinite; }
 @keyframes hd-wave { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(9deg); } }
+
+/* Cristy and Clara in their Santa hats. The script puts them on the keypad; here is their place on the
+   snow when there is no keypad. */
+.hd-who { overflow: visible; }
+.hd-cris { left: 22%; bottom: -10px; width: 112px; }
+.hd-clara { right: 19%; bottom: 8px; width: 96px; }
+.hd-who > g { animation: hd-bob 3.6s ease-in-out infinite; }
+.hd-clara > g { animation-delay: -1.8s; }
+@keyframes hd-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+/* A message at sign in takes their place, so it never covers a face. */
+html:has(#login-msg .msg-box) .hd-who { opacity: 0; }
+/* A little more room for them beside the four diamonds. */
+@media (max-width: 359px) { [data-holiday="christmas"] .pin-dots { gap: 10px; } }
+
+/* Phones: the keypad screen is a little tighter, so the whole sleigh and the last two lines are on the
+   first screen of an iPhone, under its status bar and over its home bar (Cristy, Dec 23, 2026). */
+@media (max-width: 480px) {
+  html[data-holiday="christmas"] { --hd-w: 184px; --hd-key: 60px; --hd-logo: 46px; }
+  [data-screen="login"] .hd-t1, [data-screen="login"] .hd-t2 { bottom: calc(var(--hd-foot) - 4px); }
+  [data-screen="login"] .hd-sleigh { margin-left: calc(var(--hd-w) / -2); bottom: calc(var(--hd-foot) - 5px - var(--hd-w) * 0.281); width: var(--hd-w); height: calc(var(--hd-w) * 0.281); }
+  [data-holiday="christmas"][data-screen="login"] .app { padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
+  [data-holiday="christmas"] .login-help { margin-top: calc(var(--hd-w) * 0.281 + 7px); }
+  [data-holiday="christmas"] .tagline { margin-top: 4px; }
+  [data-holiday="christmas"] .logo-plate { min-height: 0; padding: 6px 18px; }
+  [data-holiday="christmas"] .logo-plate img { max-height: var(--hd-logo); }
+  [data-holiday="christmas"] .login-title { margin: 10px 0 3px; font-size: min(5vw, 22px); }
+  [data-holiday="christmas"] .login-instruction { font-size: min(4.5vw, 18px); }
+  [data-holiday="christmas"] .pin-dots { margin: 12px 0 4px; }
+  [data-holiday="christmas"] .login-msg { min-height: 50px; margin: 5px 0 2px; }
+  [data-holiday="christmas"] .login-msg .msg-box { padding: 8px 12px; }
+  [data-holiday="christmas"] .keypad { gap: 8px; }
+  [data-holiday="christmas"] .key { min-height: var(--hd-key); }
+  /* The big diamond behind the keys ends with them, so it never fades a message, Cristy or a reindeer. */
+  [data-holiday="christmas"] .keypad::before { --m: linear-gradient(transparent 20%, #000 27%, #000 77%, transparent 83%); -webkit-mask-image: var(--m); mask-image: var(--m); }
+}
+@media (max-width: 480px) and (min-width: 430px) and (min-height: 860px) {
+  html[data-holiday="christmas"] { --hd-w: 200px; --hd-key: 68px; --hd-logo: 56px; }
+}
+@media (max-width: 480px) and (max-height: 820px) {
+  html[data-holiday="christmas"] { --hd-key: 56px; --hd-logo: 38px; }
+  [data-holiday="christmas"] .login-title { margin: 7px 0 2px; }
+  [data-holiday="christmas"] .pin-dots { margin: 9px 0 2px; }
+  [data-holiday="christmas"] .login-msg { min-height: 44px; margin: 4px 0 0; }
+}
+@media (max-width: 480px) and (max-height: 720px) {
+  html[data-holiday="christmas"] { --hd-w: 172px; --hd-key: 54px; --hd-logo: 34px; }
+  [data-holiday="christmas"] .logo-plate { padding: 3px 14px; }
+  [data-holiday="christmas"] .login-msg { min-height: 42px; }
+}
+@media (max-width: 480px) and (max-height: 600px) {
+  html[data-holiday="christmas"] { --hd-w: 160px; --hd-key: 52px; }
+  [data-holiday="christmas"] .login-title { margin-top: 0; }
+  [data-holiday="christmas"] .keypad { gap: 6px; }
+  [data-holiday="christmas"] .login-msg .msg-box { padding: 5px 10px; }
+}
 
 /* Fireworks. At rest a burst is open, which is what a phone with less motion shows. */
 .hd-burst { stroke: var(--hd-tone); stroke-width: 1.5; stroke-linecap: round; opacity: 0.62; }
@@ -128,13 +198,13 @@ html[data-holiday] { --hd-page: #F6F6F6; }
 @media (min-width: 760px) {
   .hd-t1 { left: 3%; bottom: 70px; width: 250px; }
   .hd-t2 { right: 4%; bottom: 84px; width: 210px; }
-  .hd-s1 { right: calc(4% + 190px); bottom: 64px; width: 104px; }
+  .hd-hills { height: 150px; }
   .hd-b0 { left: 4%; width: 300px; } .hd-b1 { right: 6%; width: 260px; } .hd-b2 { left: 14%; width: 220px; }
   .hd-b3 { right: 3%; width: 280px; } .hd-b4 { left: 3%; width: 220px; } .hd-b5 { right: 20%; bottom: 30px; width: 180px; }
 }
 @media (min-width: 1100px) {
   .hd-t3 { display: block; left: calc(3% + 210px); bottom: 58px; width: 150px; }
-  .hd-t4 { display: block; right: calc(4% + 290px); bottom: 92px; width: 120px; }
+  .hd-t4 { display: block; right: calc(4% + 268px); bottom: 92px; width: 120px; }
 }
 
 @media (prefers-color-scheme: dark) {
@@ -142,6 +212,7 @@ html[data-holiday] { --hd-page: #F6F6F6; }
   .hd-layer, .hd-banner {
     --hd-gold: #E2BC62; --hd-champagne: #F0D9B5; --hd-silver: #C9D3E8;
     --hd-tree1: #2B7A61; --hd-tree2: #0B3A31; --hd-flake: #A9CBF2; --hd-hill: #1E1C50; --hd-hill-far: #181545;
+    --hd-coat: #B97F52; --hd-antler: #D9B48C;
   }
   .hd-christmas { background: linear-gradient(#0C0A26, #15123F 60%, #1A174A); }
   .hd-newyear { background: linear-gradient(#090719, #12102F 60%, #1D1738); }

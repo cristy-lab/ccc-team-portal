@@ -37,6 +37,8 @@
     feed_comment: 1, feed_comment_hide: 1, feed_report: 1, feed_avatar_set: 1, feed_avatar_remove: 1,
     // Groups and reports (18.12, 18.13, 14.18), the same lock.
     feed_group_save: 1, feed_group_member: 1, feed_report_resolve: 1, messages_group_save: 1, messages_group_member: 1,
+    // POP-177 (14.18, 14.19), the same lock.
+    messages_group_admin: 1, messages_react: 1, messages_erase: 1,
     // Section 23, a sheet write under the script lock.
     client_chat_save: 1 };
   var PHOTO_TIMEOUT_MS = 90000;
@@ -66,7 +68,9 @@
     feed_avatar_set: 1, feed_avatar_remove: 1,
     /* 18.12, 18.13 and 14.18: reads, and office writes safe to repeat. */
     feed_groups: 1, feed_reports: 1, feed_group_save: 1, feed_group_member: 1, feed_report_resolve: 1,
-    messages_group_info: 1, messages_group_save: 1, messages_group_member: 1 };
+    messages_group_info: 1, messages_group_save: 1, messages_group_member: 1,
+    /* POP-177: each says what should be there, never "flip it". messages_typing is not here, the next one replaces it. */
+    messages_group_admin: 1, messages_react: 1, messages_info: 1, messages_erase: 1 };
 
   function netError(message) {
     return { ok: false, error: { code: "NETWORK", message: message || "network error" } };

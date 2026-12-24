@@ -1,5 +1,5 @@
-/* CCC Team Portal "Region Health" (Dec 21, 2026), docs/region-health.md. Every role; no money; backend
- * words drawn as text; color always with its name and shape; no inline styles; its own sample. */
+/* CCC Team Portal "Region Health" (Dec 21, 2026), docs/region-health.md. Each person sees the regions the
+ * backend sends them (POP-180); no money; words drawn as text; color with its name and shape. */
 (function (root) {
   "use strict";
 
@@ -8,6 +8,7 @@
   var COLORS = ["green", "yellow", "red"];
   var STAFF = ["ok", "staffed", "tight", "understaffed", "overstaffed", "unknown"];
   var SET_STAFF = ["understaffed", "staffed", "overstaffed"];
+  var LEVERS = ["guest", "recleans", "complaints", "inspections", "staffing"];
   var STALE_MS = 5 * 60 * 1000;
   var KINDS = ["reclean", "guest_complaint", "client_complaint"];
   var MON = "JanFebMarAprMayJunJulAugSepOctNovDec", MES = "enefebmarabrmayjunjulagosepoctnovdic";
@@ -50,13 +51,13 @@
       open_spots: x[3], staffing_note: x[4], guest_issues: x[5], recleans: x[6], complaints: x[7],
       lever_guest: g, lever_recleans: c, lever_complaints: q, lever_inspections: i, lever_staffing: 100 - g - c - q - i - x[1],
       inspections_completed: x[8], inspections_total: x[9], path_en: path(0), path_es: path(1),
-      updated_at: "2026-12-21T12:00:00Z", window_days: 7, source: "sample" };
+      updated_at: "2026-12-21T12:00:00Z" };
   });
 
   function t(key, vars) { return P.t(key, vars); }
   function el(tag, attrs, kids) { return P.h(tag, attrs, kids); }
   function lang() { return P.state.lang === "es" ? "es" : "en"; }
-  function str(s, max) { return (typeof s === "string" ? s : s === null || s === undefined ? "" : String(s)).trim().slice(0, max || 300); }
+  function str(s, max) { return String(s === null || s === undefined ? "" : s).trim().slice(0, max || 300); }
   function num(v, lo, hi, fallback) {
     var n = typeof v === "number" ? v : parseFloat(str(v));
     if (!isFinite(n)) return fallback;
@@ -117,6 +118,8 @@
     var color = COLORS.indexOf(r.color) >= 0 ? r.color : score >= RULES.green ? "green" : score >= RULES.yellow ? "yellow" : "red";
     if (staffing === "understaffed") { color = "red"; score = Math.min(score, 49); }
     else if (staffing === "tight" && color === "green") { color = "yellow"; score = Math.min(score, RULES.green - 1); }
+    var lv = {};
+    LEVERS.forEach(function (k) { lv[k] = num(r["lever_" + k], 0, 100, 0); });
     var done = whole(r.inspections_completed), total = whole(r.inspections_total);
     return {
       region: name,
@@ -129,13 +132,7 @@
       guest: num(r.guest_issues, 0, 999, 0),
       recleans: num(r.recleans, 0, 999, 0),
       complaints: num(r.complaints, 0, 999, 0),
-      lv: {
-        staffing: num(r.lever_staffing, 0, 100, 0),
-        guest: num(r.lever_guest, 0, 100, 0),
-        recleans: num(r.lever_recleans, 0, 100, 0),
-        complaints: num(r.lever_complaints, 0, 100, 0),
-        inspections: num(r.lever_inspections, 0, 100, 0)
-      },
+      lv: lv,
       // null: not reported yet, which is never drawn as 0 of 0.
       insp: done === null || total === null ? null : { done: Math.min(done, total), total: total, missed: Math.max(0, total - done) },
       path_en: items(r.path_en),
@@ -152,27 +149,39 @@
     var th = res.thresholds || {};
     var green = num(th.green, 1, 100, RULES.green), yellow = num(th.yellow, 0, 100, RULES.yellow);
     if (yellow >= green) { green = RULES.green; yellow = RULES.yellow; }
-    var updated = "";
-    regions.forEach(function (r) { if (r.updated > updated) updated = r.updated; });
     return {
       regions: regions,
       green: green,
       yellow: yellow,
-      updated: updated,
+      updated: regions.map(function (r) { return r.updated; }).sort().pop(),
       window: regions.length ? regions[0].window : RULES.window,
-      sample: sample || res.sample === true
+      sample: sample || res.sample,
+      scope: res.scope
     };
   }
 
   /* ---- Loading ---- */
 
   function blank() {
-    return { data: null, busy: false, offline: false, at: 0, token: P.state.token, seq: 0, swept: false, open: {} };
+    return { token: P.state.token, region: myRegion(), seq: 0, open: {} };
+  }
+
+  function myRegion() { return (P.state.person || {}).region; }
+
+  /* No scope: our sample or an older backend, so every region. Only the owner and the office see that. */
+  function sees(d) {
+    var v = (P.state.dash || {}).division;
+    return d.scope || (owner() || v && v.review === true ? "all" : "");
+  }
+
+  function signedOut(res) {
+    var out = res && res.error && /^AUTH_(INVALID|EXPIRED)$/.test(res.error.code);
+    if (out) P.signOut("signin_again");
+    return out;
   }
 
   function unknownAction(res) {
-    var e = res && res.error;
-    return !!e && e.code === "BAD_REQUEST" && /unknown action/i.test(String(e.message || ""));
+    return !!res && !!res.error && /unknown action/i.test(str(res.error.message));
   }
 
   function load() {
@@ -184,13 +193,11 @@
       V.busy = false;
       V.at = Date.now();
       if (res && res.ok) {
-        V.data = clean(res, false);
+        V.data = clean(res);
         V.offline = false;
-      } else if (res && res.error && (res.error.code === "AUTH_INVALID" || res.error.code === "AUTH_EXPIRED")) {
-        P.signOut("signin_again");
-        return;
-      } else {
-        // No region_health yet, or the call failed: our own sample, marked as one.
+      } else if (signedOut(res)) return;
+      else {
+        // No region_health yet, or the call failed: our own sample.
         V.data = clean({ regions: SAMPLE }, true);
         V.offline = !unknownAction(res);
       }
@@ -299,12 +306,8 @@
     return el("div", { class: "rh-levers-wrap" }, [
       el("h4", { class: "rh-levers-h", text: t("rh_levers") }),
       el("ul", { class: "rh-levers" }, [
-        lever("staffing", staffVal, r.lv.staffing, staffTone, 51),
-        lever("guest", count(r.guest), r.lv.guest, issueTone(r.lv.guest)),
-        lever("recleans", count(r.recleans), r.lv.recleans, issueTone(r.lv.recleans)),
-        lever("complaints", count(r.complaints), r.lv.complaints, issueTone(r.lv.complaints)),
-        inspLever(r)
-      ]),
+        lever("staffing", staffVal, r.lv.staffing, staffTone, 51)
+      ].concat(LEVERS.slice(0, 3).map(function (k) { return lever(k, count(r[k]), r.lv[k], issueTone(r.lv[k])); }), inspLever(r))),
       flag ? el("p", { class: "rh-flag rh-t-" + flag[0] + " rh-c-" + flag[2] }, [shape(flag[2]), el("span", { text: t(flag[1]) })]) : null,
       r.note ? el("p", { class: "rh-note", text: r.note }) : null
     ]);
@@ -324,7 +327,7 @@
   /* A folding list under the levers; nothing when it is empty. */
   function fold(cls, id, open, title, note, list, more) {
     if (!list.length) return null;
-    return el("details", { class: cls, open: id in V.open ? V.open[id] : open, on: { toggle: function (e) { V.open[id] = e.target.open; } } }, [
+    return el("details", { class: cls, open: id in V.open ? V.open[id] : open, on: { toggle: function (e) { if (V) V.open[id] = e.target.open; } } }, [
       el("summary", { class: "rh-inc-h", text: title }),
       note ? el("p", { class: "rh-inc-sum", text: note }) : null,
       el("ul", { class: "rh-inc-list" }, list.map(function (x) {
@@ -364,13 +367,13 @@
 
   var ORDER = { red: 0, yellow: 1, green: 2 };
 
-  function pathSection(d) {
+  function pathSection(d, all) {
     var list = d.regions.slice().sort(function (a, b) {
       return ORDER[a.color] - ORDER[b.color] || a.score - b.score;
     });
     return el("section", { class: "rh-path", "aria-labelledby": "rh-path-h" }, [
       el("h2", { id: "rh-path-h", class: "rh-h2", text: t("rh_path_title") }),
-      el("p", { class: "rh-muted", text: t("rh_path_sub") }),
+      all ? el("p", { class: "rh-muted", text: t("rh_path_sub") }) : null,
       el("ol", { class: "rh-path-list" }, list.map(function (r) {
         var steps = stepsOf(r);
         return el("li", { class: "rh-step rh-c-" + r.color, "data-region": r.key }, [
@@ -399,7 +402,7 @@
         row("red", t("rh_legend_red", { y: d.yellow }))
       ]),
       el("p", { text: t("rh_legend_start", { n: d.window }) }),
-      el("ul", { class: "rh-leg-levers" }, ["guest", "recleans", "complaints", "inspections"].map(function (k) {
+      el("ul", { class: "rh-leg-levers" }, LEVERS.slice(0, 4).map(function (k) {
         return el("li", null, [el("strong", { text: t("rh_lv_" + k) + ": " }),
           el("span", { text: t(k === "inspections" ? "rh_legend_insp" : "rh_legend_lever", { per: RULES.levers[k][0], max: RULES.levers[k][1] }) })]);
       }).concat([
@@ -420,7 +423,7 @@
     }
   }
 
-  /* The owner's staffing buttons (December 21, 2026): owner only. */
+  /* The staffing buttons: owner only. */
   function owner() {
     var w = P.state.dash && P.state.dash.worker_status;
     return !!(w && w.owner === true);
@@ -449,20 +452,15 @@
     P.api("region_health_set_staffing", { token: token, region: key, staffing: staffing }).then(function (res) {
       if (V !== was || token !== P.state.token) return;
       V.saving = "";
-      var e = res && res.error;
       if (res && res.ok && Array.isArray(res.regions)) {
         V.seq++;
-        V.data = clean(res, false);
+        V.data = clean(res);
         V.offline = false;
         V.at = Date.now();
-      } else if (e && (e.code === "AUTH_INVALID" || e.code === "AUTH_EXPIRED")) {
-        P.signOut("signin_again");
-        return;
-      } else {
-        V.staffErr = key;
-      }
+      } else if (signedOut(res)) return;
+      else V.staffErr = key;
       P.render();
-      var b = doc.querySelector('.rh-card[data-region="' + key.replace(/[^a-z0-9_]/g, "") + '"] .rh-staff-btn[aria-pressed="true"]');
+      var b = doc.querySelector('.rh-card[data-region="' + key + '"] .rh-staff-btn[aria-pressed="true"]');
       if (b) b.focus();
     });
   }
@@ -470,23 +468,28 @@
   /* ---- The screen ---- */
 
   function screen() {
-    if (!V || V.token !== P.state.token) {
+    if (!V || V.token !== P.state.token || V.region !== myRegion()) {
       V = blank();
       load();
     } else if (!V.busy && V.at && Date.now() - V.at > STALE_MS) {
       load();
     }
+    var d = V.data, scope = d && sees(d), all = scope === "all";
     var parts = [
       el("div", { class: "page-head" }, [P.backButton("home"), el("h1", { id: "rh-h1", tabindex: "-1", text: t("rh_title") })]),
-      el("p", { class: "rh-sub", text: t("rh_sub") })
+      all ? el("p", { class: "rh-sub", text: t("rh_sub") }) : null
     ];
-    var d = V.data;
     if (!d) {
       parts.push(el("div", { role: "status", class: "rh-wait" }, [
         el("span", { class: "sr-only", text: t("rh_loading") }),
         el("div", { class: "skeleton rh-skel", "aria-hidden": "true" }),
         el("div", { class: "skeleton rh-skel", "aria-hidden": "true" })
       ]));
+      return el("div", { class: "rh" }, parts);
+    }
+    var again = function () { return P.retry(function () { V.offline = false; load(); P.render(); }); };
+    if (!scope || !d.regions.length) {
+      parts.push(P.msgBox("info", "alert", t(scope ? "rh_none" : "rh_no_load")), scope ? null : again());
       return el("div", { class: "rh" }, parts);
     }
     var stamp = when(d.updated);
@@ -498,21 +501,19 @@
     if (d.sample) {
       parts.push(el("div", { class: "rh-sample-note" }, [
         P.msgBox("info", V.offline ? "wifiOff" : "alert", t(V.offline ? "rh_sample_offline" : "rh_sample_note")),
-        V.offline ? P.retry(function () { V.offline = false; load(); P.render(); }) : null
+        V.offline ? again() : null
       ]));
     }
-    if (!d.regions.length) {
-      parts.push(el("p", { class: "rh-muted", text: t("rh_empty") }));
-      return el("div", { class: "rh" }, parts);
-    }
-    parts.push(summary(d));
+    if (all) parts.push(summary(d));
+    var names = d.regions.map(function (r) { return r.region; });
     var grid = el("ul", { class: "rh-grid" + (V.swept || P.reduced() ? "" : " rh-sweep"), "aria-label": t("rh_regions") },
       d.regions.map(function (r) { return card(r, d); }));
     V.swept = true;
     parts.push(el("section", { class: "rh-regions", "aria-labelledby": "rh-regions-h" }, [
-      el("h2", { id: "rh-regions-h", class: "rh-h2 sr-only", text: t("rh_regions") }), grid]));
-    parts.push(el("div", { class: "rh-lower" }, [pathSection(d), legend(d)]));
-    return el("div", { class: "rh" + (d.sample ? " rh-is-sample" : "") }, parts);
+      el("h2", { id: "rh-regions-h", class: "rh-h2" + (all ? " sr-only" : ""),
+        text: t(all ? "rh_regions" : names[1] ? "rh_mine_n" : "rh_mine", { r: names.join(" & ") }) }), grid]));
+    parts.push(el("div", { class: "rh-lower" }, [pathSection(d, all), legend(d)]));
+    return el("div", { class: "rh" + (all ? "" : " rh-mine") }, parts);
   }
 
   root.CCCRH = {

@@ -1054,7 +1054,7 @@
      small (README, "Size budgets"):
        edu       web/edu_i18n.js, web/edu.js and web/edu.css, the Trainings screens
        letter    web/letter.css, the paper of the message from the CEO
-       messages  web/messages_i18n.js, web/messages.js and web/messages.css, Messages (0.3.6)
+       messages  web/messages_i18n.js, web/messages_whatsapp.js, web/messages.js and web/messages.css, Messages (0.3.6)
        party     web/party.css, the birthday celebration (0.3.6), which opens once it is in
        push      web/push_i18n.js, web/push.js and web/push.css, phone notices and the add to home screen card (0.3.7)
        states    web/states_i18n.js, web/states.js and web/states.css, Where we work (0.4.0)
@@ -1092,7 +1092,7 @@
     // 0.4.2: the owner preview controls, her phone only, like the Status bundle (13.14).
     preview: { route: "training", js: ["preview.js"] },
     letter: { route: "welcome", js: [] },
-    messages: { route: "messages chat", js: ["messages_i18n.js", "messages.js"],
+    messages: { route: "messages chat", js: ["messages_i18n.js", "messages_whatsapp.js", "messages.js"],
       ready: function () { msgQ.splice(0).forEach(function (fn) { fn(root.CCCMsg || null); }); } },
     party: { js: [], ready: partyArrived },
     push: { js: ["push_i18n.js", "push.js"], ready: function () { pushQ.splice(0).forEach(withPush); } },

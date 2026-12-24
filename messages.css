@@ -160,3 +160,62 @@
 .msg-chosen .msg-chip { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; white-space: normal; }
 .msg-chosen .msg-chip svg { flex: none; width: 16px; height: 16px; }
 .msg-gfoot:empty { display: none; }
+
+/* POP-177: reactions, read receipts, typing and group admins (docs/API.md 14.18 to 14.20) */
+.msg-emo { font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; line-height: 1; }
+.msg-pills { position: relative; display: flex; flex-wrap: wrap; gap: 4px; margin: -7px 8px 0; }
+.is-own .msg-pills { justify-content: flex-end; }
+.msg-pill { position: relative; display: inline-flex; align-items: center; gap: 5px; min-height: 30px; padding: 0 9px; border: 1.5px solid var(--line-strong); border-radius: 999px; background: var(--surface); color: var(--text); font-size: 14px; font-weight: 700; box-shadow: var(--shadow-sm); }
+.msg-pill::after { content: ""; position: absolute; inset: -7px -2px; }
+.msg-pill .msg-emo { font-size: 16px; }
+.msg-pill.is-you { background: var(--lblue-tint); border-color: var(--focus); }
+.msg-tick { display: inline-flex; color: var(--muted); }
+.msg-tick svg, .msg-smile svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.msg-tick.is-all { color: var(--focus); }
+.msg-tick.is-all svg { stroke-width: 2.6; }
+.msg-smile { display: grid; place-items: center; width: 44px; height: 32px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--muted); }
+.msg-smile svg { width: 20px; height: 20px; }
+.is-own .msg-smile { order: -1; }
+/* With a mouse the button waits for the message to be pointed at. The keyboard finds it all the same. */
+@media (hover: hover) and (pointer: fine) {
+  .msg-smile { opacity: 0; }
+  .msg-b:hover .msg-smile, .msg-smile:focus { opacity: 1; }
+  .msg-smile:hover, .msg-bar-e:hover, .msg-act:hover { background: var(--gray-tint); }
+}
+/* A held finger opens the reactions, so it does not also select words. Copy text is in the same menu. */
+@media (hover: none) and (pointer: coarse) {
+  .msg-list .msg-bub { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+}
+.msg-typing { min-height: 20px; margin: -4px 0 6px; font-size: 14px; font-weight: 700; line-height: 20px; color: var(--muted); }
+/* Erased: the place of the message and nothing of it */
+.is-erased .msg-bub { border: 1.5px dashed var(--line-strong); background: none; box-shadow: none; color: var(--muted); }
+.msg-erased { font-size: 16px; font-style: italic; }
+/* Auto translate, in the heading of every group */
+.msg-auto { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; min-height: 44px; padding: 0 12px; border: 1.5px solid var(--line-strong); border-radius: 999px; background: var(--surface); color: var(--text); font-size: 15px; font-weight: 700; text-align: left; }
+.msg-auto > svg { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.msg-auto-sw { flex: none; position: relative; width: 38px; height: 22px; border: 2px solid var(--muted); border-radius: 999px; }
+.msg-auto-sw::after { content: ""; position: absolute; left: 2px; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--muted); }
+.msg-auto[aria-checked="true"] .msg-auto-sw { background: var(--choice-on-bg); border-color: var(--choice-on-bg); }
+.msg-auto[aria-checked="true"] .msg-auto-sw::after { left: 18px; background: var(--choice-on-text); }
+/* The floating bar, beside its bubble */
+.msg-dlg.is-bar { display: block; padding: 0; background: rgba(14, 12, 41, 0.45); }
+.is-bar .msg-dlg-card { position: absolute; width: auto; max-width: calc(100vw - 16px); padding: 0; background: none; box-shadow: none; overflow: visible; }
+.msg-bar { display: flex; gap: 2px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); box-shadow: var(--shadow-lg); }
+.msg-bar-e { display: grid; place-items: center; width: 46px; height: 46px; padding: 0; border: 0; border-radius: 50%; background: none; font-size: 27px; }
+.msg-bar-e[aria-pressed="true"] { background: var(--lblue-tint); box-shadow: inset 0 0 0 2px var(--focus); }
+.msg-acts { width: max-content; min-width: 190px; margin-top: 8px; overflow: hidden; border-radius: 14px; background: var(--surface); box-shadow: var(--shadow-lg); }
+.msg-acts:empty { display: none; }
+.msg-act { display: block; width: 100%; min-height: 48px; padding: 0 16px; border: 0; background: none; color: var(--text); font-size: 16px; font-weight: 600; text-align: left; }
+.msg-act + .msg-act { border-top: 1px solid var(--line); }
+@media (max-width: 339px) { .msg-bar { padding: 5px 4px; gap: 0; } }
+/* Who reacted and who read it: from the bottom of a phone */
+.msg-h3 { margin: 14px 0 6px; font-size: 16px; color: var(--muted); }
+.is-sheet .msg-mem { flex-wrap: nowrap; }
+.is-sheet .msg-mem .msg-row-title { flex: 1; min-width: 0; }
+.is-sheet .msg-mem .msg-emo { flex: none; font-size: 22px; }
+.msg-who-list { min-height: 96px; margin-bottom: 14px; }
+@media (max-width: 599px) {
+  .msg-dlg.is-sheet { place-items: end center; padding: 40px 0 0; }
+  .is-sheet .msg-dlg-card { width: 100%; padding-bottom: calc(20px + env(safe-area-inset-bottom)); border-radius: 18px 18px 0 0; }
+}
+.msg-adm { display: block; min-height: 44px; padding: 0; font-size: 15px; text-align: left; }
