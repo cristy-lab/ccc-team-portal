@@ -1,0 +1,18 @@
+/* CCC Team Portal Survey answers. The colours come from the app's own variables, so dark mode follows the phone. */
+.sv { padding-bottom: 24px; }
+.sv-field { display: grid; gap: 4px; margin: 16px 0 0; font-weight: 700; }
+.sv-field select {
+  width: 100%; min-width: 0; min-height: 48px; padding: 0 12px; border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font: 600 1rem var(--sans);
+}
+.sv-field select:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.sv-count { margin: 16px 0 10px; color: var(--muted); }
+.sv-list { list-style: none; margin: 0 0 20px; padding: 0; display: grid; gap: 14px; }
+.sv-card { min-width: 0; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
+.sv-when { margin: 0; color: var(--muted); font-size: 0.9375rem; }
+.sv-who { margin: 2px 0 0; font-size: 1.1875rem; line-height: 1.3; overflow-wrap: anywhere; }
+.sv-facts { display: grid; gap: 12px; margin: 12px 0 0; }
+.sv-facts dt { color: var(--muted); font-size: 0.9375rem; }
+.sv-facts dd { margin: 2px 0 0; white-space: pre-line; overflow-wrap: anywhere; }
+.sv-score dd { font-weight: 700; }
+.sv-score .sv-low { color: var(--danger-text); }
