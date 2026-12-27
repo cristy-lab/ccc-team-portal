@@ -660,7 +660,7 @@
     wishPending: {} // person id -> {emoji: true} while a wish is on its way
   };
 
-  var ROUTES = ["login", "choose", "verify", "home", "calendar", "request", "requests", "done", "training", "welcome", "messages", "chat", "status", "states", "values", "supplies", "wall", "pay", "reads", "division", "divisions", "regionhealth", "clients", "inspections"];
+  var ROUTES = ["login", "choose", "verify", "home", "calendar", "request", "requests", "done", "training", "welcome", "messages", "chat", "status", "states", "values", "supplies", "wall", "pay", "reads", "division", "divisions", "regionhealth", "clients", "inspections", "surveys"];
   var AUTH_ROUTES = { home: 1, calendar: 1, request: 1, requests: 1, done: 1, training: 1, welcome: 1, messages: 1, chat: 1, status: 1, states: 1, values: 1, supplies: 1, wall: 1, pay: 1, reads: 1, division: 1, divisions: 1, regionhealth: 1, clients: 1, inspections: 1 };
   // states (0.4.0) is not here on purpose: it needs no dashboard, so a failing one cannot stop it.
   var DATA_ROUTES = { home: 1, calendar: 1, requests: 1 };
@@ -755,6 +755,7 @@
     if (route === "status" && !isOwner()) route = "home";
     // Daily Reads: the owner's alone, the same way, from dashboard.daily_reads.enabled.
     if (route === "reads" && !readsOn()) route = "home";
+    if (route === "surveys" && !isOwner()) route = "home";
     // Choose your division (docs/API.md 21).
     if (route === "division" && !divOn("pick") && !divOn("done")) route = "home";
     if (route === "divisions" && !divOn("review")) route = "home";
@@ -787,6 +788,7 @@
     if (root.CCCDiv) root.CCCDiv.route(route);
     if (root.CCCClients) root.CCCClients.route(route);
     if (root.CCCInsp) root.CCCInsp.route(route);
+    if (root.CCCSurveys) root.CCCSurveys.route(route);
 
     var app = $("app");
     if (!app) return;
@@ -933,6 +935,7 @@
     if (root.CCCDiv) root.CCCDiv.reset();
     if (root.CCCClients) root.CCCClients.reset();
     if (root.CCCInsp) root.CCCInsp.reset();
+    if (root.CCCSurveys) root.CCCSurveys.reset();
     divLater = false;
     if (root.CCCPreview) root.CCCPreview.reset();
     if (root.CCCWall) root.CCCWall.reset();
@@ -1092,6 +1095,8 @@
     // The client view: client accounts, the office and the owner.
     clients: { route: "clients", js: ["clients_i18n.js", "clients.js"] },
     inspections: { route: "inspections", js: ["inspections_i18n.js", "inspections.js"] },
+    // The answers to the supervisor survey, owner only.
+    surveys: { route: "surveys", js: ["surveys_i18n.js", "surveys.js"] },
     // 0.4.2: the owner preview controls, her phone only, like the Status bundle (13.14).
     preview: { route: "training", js: ["preview.js"] },
     letter: { route: "welcome", js: [] },
@@ -1748,6 +1753,8 @@
       // W2 and 1099 (0.3.9): only the owner, and only because the backend said so.
       isOwner() ? tile({ route: "status", icon: "briefcase", tone: "ti-navy", title: t("tile_status_title"),
         sub: t("tile_status_sub") }) : null,
+      // Surveys (Cristy, December 27, 2026): the answers, for the owner alone.
+      isOwner() ? tile({ route: "surveys", icon: "survey", tone: "ti-lblue", title: t("tile_sv_title"), sub: t("tile_sv_sub") }) : null,
       // Daily Reads: only the owner, and only because the backend said so.
       readsOn() ? tile({ route: "reads", icon: "book", tone: "ti-peach", title: t("tile_reads_title"),
         sub: t("tile_reads_sub") }) : null,
@@ -3021,6 +3028,11 @@
   SCREENS.clients = function () {
     if (bundleReady("clients") && root.CCCClients) return root.CCCClients.screen();
     return h("div", { class: "cl" }, [h("div", { class: "page-head" }, [h("h1", { text: t(isClient() ? "app_name" : "tile_clients_title") })]), bundleWait("clients")]);
+  };
+
+  SCREENS.surveys = function () {
+    if (bundleReady("surveys") && root.CCCSurveys) return root.CCCSurveys.screen();
+    return h("div", { class: "sv" }, [h("div", { class: "page-head" }, [backButton("home"), h("h1", { text: t("tile_sv_title") })]), bundleWait("surveys")]);
   };
 
   SCREENS.inspections = function () {
