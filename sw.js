@@ -34,6 +34,7 @@
  *   * The Pay bundle (0.5.4, payroll phase 1), web/pay_i18n.js, web/pay.js and web/pay.css: the
  *     same rule. Only people the backend lets see Payment Statements ever fetch it. It holds words
  *     and code, never pay data, and pay answers are never cached: they are POSTs to the backend.
+ *     Until 0.5.4-31 the rule below did not name Pay, Wall, Values and Clients, so phones fetched them again and again.
  *   * The Reads bundle (Daily Reads, owner only), web/reads_i18n.js, web/reads.js and web/reads.css:
  *     the Status rule. One person can open it, so it is kept once seen with its ?v=, never in SHELL.
  *     The reads themselves only ever travel in POST answers, which this worker never touches.
@@ -59,10 +60,10 @@
  *     phone at every release. They are kept in the runtime cache after a panel has opened once.
  *   * A push (0.3.7) shows exactly one notice, from data.title and data.body only. A tap opens its chat.
  */
-var CACHE_VERSION = "0.5.4-30";
+var CACHE_VERSION = "0.5.4-31";
 var SHELL_CACHE = "ccc-shell-" + CACHE_VERSION;
 var RUNTIME_CACHE = "ccc-runtime-" + CACHE_VERSION;
-var ASSET_VERSION = "0.5.4-30";
+var ASSET_VERSION = "0.5.4-31";
 var OPEN_RE = /^([do]:[A-Za-z0-9_.]{1,64}|[gc]:[a-z0-9]+(-[a-z0-9]+)*)$/;
 
 var SHELL = [
@@ -173,6 +174,8 @@ self.addEventListener("fetch", function (event) {
   var url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
   if (/\/api(\/|$)/.test(url.pathname)) return;
+  // The Update app button (0.5.4-31) asks for the page past every saved copy.
+  if (request.cache === "reload") return;
   // Walkthrough files live in video/ and stream as .mp4. Never cache them: a stored 200
   // would answer a Range request with the whole file and the player could not seek.
   if (/\/video\//.test(url.pathname) || /\.mp4$/i.test(url.pathname)) {
@@ -188,7 +191,9 @@ self.addEventListener("fetch", function (event) {
   }
 
   if (request.mode === "navigate") {
-    event.respondWith(fetch(request).then(function (res) {
+    // no-cache (0.5.4-31): the browser asks whether its saved page is still the live one. Without it a phone
+    // could open yesterday's version for ten more minutes after a release.
+    event.respondWith(fetch(request, { cache: "no-cache" }).then(function (res) {
       if (res && res.ok && !res.redirected && /(\/|\/index\.html)$/.test(url.pathname)) {
         var copy = res.clone();
         caches.open(SHELL_CACHE).then(function (cache) { cache.put("index.html", copy); });
@@ -208,7 +213,7 @@ self.addEventListener("fetch", function (event) {
       return load(request, url).then(function (res) {
         if (res && res.ok && res.type === "basic" && (/\.(png|jpg|jpeg|svg|webp|ico)$/i.test(url.pathname) ||
           /\/globe\/world\.json$/.test(url.pathname) ||
-          ((/\/vendor\/firebase\//.test(url.pathname) || /\/(status|states|globe|preview|reads|division|supplies|regionhealth|inspections|holiday_theme)(_i18n)?\.(js|css)$/.test(url.pathname)) &&
+          ((/\/vendor\/firebase\//.test(url.pathname) || /\/(status|states|globe|preview|reads|division|supplies|regionhealth|inspections|holiday_theme|pay|wall|values|clients)(_i18n)?\.(js|css)$/.test(url.pathname)) &&
             /[?&]v=/.test(url.search)))) {
           var copy = res.clone();
           caches.open(RUNTIME_CACHE).then(function (cache) { cache.put(request, copy); });
