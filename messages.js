@@ -1384,7 +1384,17 @@
   function members(opener) {
     var tid = V.tid, token = P.state.token, list = el("ul", { class: "msg-rows msg-mems" }, el("li", null, P.loading(false)));
     var head = t("msg_members_head");
-    openDialog(head, [el("h2", { class: "msg-h2", text: head }), list, button("btn btn-secondary", t("close"), function () { closeDialog(); })], opener);
+    // A client chat: the office changes who is in it on the Clients screen, which opens on this chat.
+    var change = tid.charAt(0) === "c" && myRole() === "office" ? button("btn btn-primary", t("msg_client_people"), function () {
+      closeDialog(true);
+      // Closing the list goes back one step in the history, so the next screen waits for that.
+      (function go() {
+        if (popping) return root.setTimeout(go, 30);
+        P.state.editClientChat = tid;
+        P.go("clients");
+      })();
+    }) : null;
+    openDialog(head, [el("h2", { class: "msg-h2", text: head }), list, change, button("btn btn-secondary", t("close"), function () { closeDialog(); })], opener);
     P.api("messages_members", { token: token, thread_id: tid }).then(function (res) {
       if (!V || token !== P.state.token || !doc.body.contains(list)) return;
       clear(list);
