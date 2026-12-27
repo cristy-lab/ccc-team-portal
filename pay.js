@@ -1372,7 +1372,6 @@
     return all[k] || (all[k] = { method: "", number: "", err: "", open: false });
   }
   function howId(g, what) { return "ps-how-" + what + "-" + g.person_id; }
-  function focusOn(id) { var el = root.document.getElementById(id); if (el) el.focus(); }
 
   /* The three choices, and the number only for a check. What is typed is kept without drawing again. */
   function howPart(rv, g) {
