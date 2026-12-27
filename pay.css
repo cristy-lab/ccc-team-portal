@@ -145,6 +145,14 @@
 .ps-paid strong { display: block; font-size: 17px; }
 .ps-paid p { margin: 4px 0 0; font-size: 15px; line-height: 1.4; }
 .ps-paidpart { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.ps-paid p.ps-paidby { font-weight: 700; }
+.ps-how { display: flex; flex-direction: column; gap: 8px; text-align: left; }
+.ps-how-row { display: grid; grid-template-columns: 1fr 1.35fr 1fr; gap: 8px; }
+.ps-how-btn { display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 52px; padding: 4px 6px; border-radius: 14px; border: 2px solid var(--line-strong); background: var(--surface); color: var(--text); font: inherit; font-size: 16px; font-weight: 700; line-height: 1.2; }
+.ps-how-btn[aria-pressed="true"] { border-color: var(--success-stroke); background: var(--success-bg); color: var(--success-text); }
+.ps-how-btn:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+.ps-how-btn svg { flex: none; width: 18px; height: 18px; }
+.ps-personcard p.ps-how-err { font-size: 15px; font-weight: 700; color: var(--danger-text); }
 .ps-paiddiff { margin: 0; font-size: 15px; font-weight: 700; color: var(--danger-text); }
 .btn.ps-paybtn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 2px solid var(--success-stroke); background: var(--success-bg); color: var(--success-text); }
 .ps-paybtn svg { width: 20px; height: 20px; }
