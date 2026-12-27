@@ -155,6 +155,9 @@
       not_you: "Not you?",
       sign_out: "Sign out",
       offline_banner: "You are offline. This is your saved info.",
+      update_ready: "There is a new version of the app.",
+      update_btn: "Update app",
+      update_busy: "Updating...",
 
       cal_title: "Pay calendar",
       cal_rule: "You get paid every other Friday for the two weeks of work that ended the Monday before.",
@@ -370,6 +373,9 @@
       not_you: "¿No es usted?",
       sign_out: "Cerrar sesión",
       offline_banner: "Está sin conexión. Le mostramos la información guardada.",
+      update_ready: "Hay una versión nueva de la app.",
+      update_btn: "Actualizar app",
+      update_busy: "Actualizando...",
 
       cal_title: "Calendario de pagos",
       cal_rule: "Le pagamos cada dos viernes por las dos semanas de trabajo que terminaron el lunes anterior.",
