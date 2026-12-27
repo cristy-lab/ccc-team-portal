@@ -228,6 +228,20 @@ h1:focus, main:focus { outline: none; }
   display: flex; align-items: center; justify-content: center; gap: 8px;
 }
 
+/* A newer version is live (December 27, 2026): one button, no need to close the app. */
+.update-banner {
+  position: sticky; top: calc(68px + env(safe-area-inset-top)); z-index: 16;
+  background: #1B175A; color: #FFFFFF; font-size: 16px; font-weight: 600; padding: 10px 16px;
+  display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px 14px;
+}
+.update-banner[hidden] { display: none; }
+.update-banner button {
+  min-height: 44px; padding: 8px 20px; border: 0; border-radius: 22px; background: #FFFFFF; color: #1B175A;
+  font: inherit; font-weight: 700; cursor: pointer;
+}
+.update-banner button:focus-visible { outline: 3px solid #F6A889; outline-offset: 2px; }
+.update-banner button[disabled] { opacity: 0.75; }
+
 /* Main column */
 .app {
   max-width: 480px; margin: 0 auto;
