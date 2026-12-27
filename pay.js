@@ -259,6 +259,7 @@
 
   function blankStatements() {
     return {
+      owner: V.noLock,     // only the owner has no pay lock
       loading: true, at: 0, error: null, stmt: null, review: null, role: "", tab: "mine", period: 0,
       form: null,          // { line, values, err, field, busy, reply } while a correction is being entered
       box: null,           // { id, mode, text, err } while a note is being written: return, reply or reject
@@ -407,8 +408,16 @@
     loadLogo();
     var wantReview = s.role !== "cleaner";
     var pick = s.pick || (s.review && s.review.period ? s.review.period.period_id : "");
+    // The owner has no statement of her own on this screen, so only the review is asked for. Everybody
+    // else sees their own pay the moment it comes, without waiting for the longer Team review.
+    var mine = s.owner ? Promise.resolve(null) : payCall("pay_statement");
+    if (!s.stmt && wantReview) mine.then(function (st) {
+      if (!V || V.s !== s || !s.loading || !st || st.ok !== true) return;
+      s.stmt = st;
+      P.render();
+    });
     Promise.all([
-      payCall("pay_statement"),
+      mine,
       wantReview ? payCall("pay_review", pick ? { period_id: pick } : {}) : Promise.resolve(null)
     ]).then(function (out) {
       if (!V || V.s !== s) return;
@@ -416,12 +425,13 @@
       if (st && st.ok !== true && lockFailure(st)) return;
       if (rv && rv.ok !== true && lockFailure(rv)) return;
       s.loading = false;
+      if (s.owner) st = rv;
       if (!st || st.ok !== true) {
         s.error = st && st.error && st.error.code === "NETWORK" ? "pay_err_network" : "pay_err_server";
       } else {
         s.error = null;
-        s.stmt = st;
-        if (s.period >= st.periods.length) s.period = 0;
+        if (!s.owner) s.stmt = st;
+        if (!s.owner && s.period >= st.periods.length) s.period = 0;
       }
       if (rv && rv.ok === true) {
         s.review = rv; s.role = rv.role;
@@ -440,7 +450,7 @@
       "CLOCK_IN_DATE", "CLOCK_ORDER", "SHIFT_LONG", "TEXT", "REASON", "NOT_YOURS", "NOT_RED", "OPEN_CORRECTION",
       "WRONG_ORDER", "CLOSED", "NOT_FOUND", "NOT_OWNER", "SUPERVISOR_ONLY", "NOTE", "CLIENT_PAY", "CHANGED", "NO_SUPERVISOR",
       "DATE_FUTURE", "DUPLICATE_CLEAN", "ON_STATEMENT", "PERIOD_PAID",
-      "REMOVAL_PENDING", "REMOVE_REASON", "NOT_A_CLEAN", "PAY_METHOD", "CHECK_NUMBER"];
+      "REMOVAL_PENDING", "REMOVE_REASON", "NOT_A_CLEAN", "NOT_PAYER", "PAY_METHOD", "CHECK_NUMBER"];
     if (known.indexOf(e.reason) !== -1) return "ps_err_" + e.reason;
     return e.code === "NETWORK" ? "pay_err_network" : "pay_err_server";
   }
@@ -1316,7 +1326,8 @@
     return list;
   }
 
-  /* How it was paid (Cristy, December 27, 2026). Only she chooses it, and only she and that person are sent it. */
+  /* How it was paid (Cristy, December 27, 2026). She chooses it, or one of the six supervisors she named for
+     their own team. The backend says who may (can_mark_paid) and decides again on every press. */
   var METHODS = ["zelle", "direct_deposit", "check"];
 
   /* Payment sent (Cristy, December 25, 2026): green, with a check and words, never colour alone. */
@@ -1334,7 +1345,7 @@
     ])]);
   }
 
-  /* Only Cristy has this. It says what should be true, so a second tap changes nothing. */
+  /* It says what should be true, so a second tap changes nothing. */
   function markPaid(rv, g, paid) {
     if (V.s.paying) return;
     var s = V.s, body = { period_id: rv.period.period_id, person_id: g.person_id, paid: paid, seen_total_cents: g.total_cents };
@@ -1355,7 +1366,11 @@
     payCall("pay_mark_paid", body).then(function (res) {
       if (!V || V.s !== s) return;
       s.paying = "";
-      if (res && res.ok === true) { g.paid = res.paid; delete howAll()[howKey(rv, g)]; }
+      if (res && res.ok === true) {
+        if (!g.paid || !res.paid) { g.can_undo_paid = true; delete g.paid_by; }   // the one just recorded is this person's own
+        g.paid = res.paid;
+        delete howAll()[howKey(rv, g)];
+      }
       else {
         if (lockFailure(res)) return;
         s.note = { key: errKey(res), kind: "error" };
@@ -1406,11 +1421,12 @@
     }
     return h("div", { class: "ps-paidpart" }, [
       paidBox(g.paid, "ps_paid_owner"),
+      g.paid_by ? h("p", { class: "pay-note", text: t("ps_paid_who", { name: g.paid_by }) }) : null,
       g.paid.amount_cents !== g.total_cents ? h("p", { class: "ps-paiddiff", text: t("ps_paid_diff", { amount: money(g.total_cents - g.paid.amount_cents) }) }) : null,
       paidBy(g.paid) ? null : howOf(rv, g).open ? h("div", { class: "ps-paidpart" }, [howPart(rv, g), payButton("ps_how_save")]) :
         h("button", { type: "button", class: "link-btn ps-how-add", disabled: !!V.s.paying, on: { click: function () { howOf(rv, g).open = true; P.render(); focusOn(howId(g, METHODS[0])); } } },
           [h("span", { text: t("ps_how_add") }), h("span", { class: "sr-only", text: ", " + g.person_name })]),
-      h("button", { type: "button", class: "link-btn", disabled: !!V.s.paying, on: { click: function () { markPaid(rv, g, false); } } },
+      g.can_undo_paid === false ? null : h("button", { type: "button", class: "link-btn", disabled: !!V.s.paying, on: { click: function () { markPaid(rv, g, false); } } },
         [h("span", { text: t(busy ? "ps_pay_saving" : "ps_paid_undo") }), h("span", { class: "sr-only", text: ", " + g.person_name })])
     ]);
   }
@@ -1621,7 +1637,10 @@
   function screen() {
     if (!V) {
       V = blank();
-      status();
+      // Cristy has no pay lock, so her lines are asked for at once instead of after a first question. The
+      // backend still decides on every call: a wrong guess here gets PAY_LOCKED and the passcode screen.
+      if (P.state.dash && P.state.dash.worker_status && P.state.dash.worker_status.owner === true) { V.noLock = true; V.step = "open"; }
+      else status();
     }
     var h = P.h, t = P.t;
     var page = h("div", { class: "pay pay-" + V.step }, [
