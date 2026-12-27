@@ -441,6 +441,7 @@
     lock: "ccc.lock_until",
     draft: "ccc.draft",
     edu: "ccc.edu",
+    upd: "ccc.updated_to",
     party: "ccc.party:"
   };
 
@@ -848,6 +849,7 @@
         }
       }
     }
+    drawUpdate();
     var submit = $("req-submit");
     if (submit && !state.sending) submit.disabled = !isOnline();
     var offlineNote = $("req-offline");
@@ -969,6 +971,7 @@
         state.loadError = null;
         state.lastRefresh = Date.now();
         refreshEdu();
+        warmBundles();
         if (pushOn() || pushPending()) withPush(function (X) { X.check(); });
         if (DATA_ROUTES[currentRoute]) render();
         else updateChrome();
@@ -1127,7 +1130,7 @@
   /* Where app.js was served from, so a bundle is found whatever page the app runs on. */
   var HERE = ((doc.currentScript && doc.currentScript.src) || "").replace(/[^/]*$/, "");
 
-  function loadBundle(name) {
+  function loadBundle(name, quiet) {
     var b = BUNDLES[name];
     state.bundle[name] = 1;
     var left = b.js.length + 1;
@@ -1145,6 +1148,8 @@
       }
     }
     function missing() {
+      // One fetched ahead of time that did not come is simply asked for again when it is opened.
+      if (quiet && !(b.route && b.route.indexOf(currentRoute) >= 0)) { state.bundle[name] = 0; return; }
       state.bundle[name] = 2;
       render();
     }
@@ -1160,6 +1165,17 @@
     if (CFG.BUNDLED === true || state.bundle[name] === 3) return true;
     if (!state.bundle[name]) loadBundle(name);
     return false;
+  }
+
+  /* The two big screens people open most, fetched while they look at home, so a tap opens them at once. */
+  function warmBundles() {
+    if (CFG.BUNDLED === true || !isOnline()) return;
+    idle(function () {
+      ["statements", "wall"].forEach(function (key) {
+        var name = key === "wall" ? "wall" : "pay", on = state.token && state.dash && state.dash[key];
+        if (on && on.enabled === true && !state.bundle[name]) loadBundle(name, true);
+      });
+    });
   }
 
   /* What that screen shows while its files are on the way, or when they did not come. */
