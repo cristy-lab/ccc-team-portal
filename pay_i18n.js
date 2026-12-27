@@ -149,6 +149,8 @@
     ["ps_team_title", "Cleaner statements", "Estados de cuenta de los limpiadores"],
     ["ps_team_lead", "Each person's total to pay this period, and the full statement they see. Open it to check or fix a line.",
       "El total a pagar de cada persona en este período y el estado de cuenta completo que ve. Ábralo para revisar o corregir una línea."],
+    ["ps_div_letter", "Division {x} ({who})", "División {x} ({who})"],
+    ["ps_div", "Division: {who}", "División: {who}"],
     ["ps_team_total", "Total to pay", "Total a pagar"],
     ["ps_team_lines_one", "1 line", "1 línea"],
     ["ps_team_lines_many", "{n} lines", "{n} líneas"],
