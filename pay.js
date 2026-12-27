@@ -440,7 +440,7 @@
       "CLOCK_IN_DATE", "CLOCK_ORDER", "SHIFT_LONG", "TEXT", "REASON", "NOT_YOURS", "NOT_RED", "OPEN_CORRECTION",
       "WRONG_ORDER", "CLOSED", "NOT_FOUND", "NOT_OWNER", "SUPERVISOR_ONLY", "NOTE", "CLIENT_PAY", "CHANGED", "NO_SUPERVISOR",
       "DATE_FUTURE", "DUPLICATE_CLEAN", "ON_STATEMENT", "PERIOD_PAID",
-      "REMOVAL_PENDING", "REMOVE_REASON", "NOT_A_CLEAN"];
+      "REMOVAL_PENDING", "REMOVE_REASON", "NOT_A_CLEAN", "PAY_METHOD", "CHECK_NUMBER"];
     if (known.indexOf(e.reason) !== -1) return "ps_err_" + e.reason;
     return e.code === "NETWORK" ? "pay_err_network" : "pay_err_server";
   }
@@ -1111,12 +1111,14 @@
       wrap(f[1], 11.5, true, 200).forEach(function (row) { put(row, LEFT + 78, y, 11.5, { bold: true }); y += 15; });
       y += 5;
     });
-    var boxTop = 126, tone = d.paid ? GREEN : NAVY;
-    fill(tone, 346, boxTop, RIGHT - 346, 72);
+    var boxTop = 126, tone = d.paid ? GREEN : NAVY, by = d.paid ? paidBy(d.paid) : "", boxTall = by ? 88 : 72, bySize = 10;
+    fill(tone, 346, boxTop, RIGHT - 346, boxTall);
     put(t("ps_pdf_total"), 360, boxTop + 20, 10, { color: "1 1 1" });
     put(money(d.total_cents), 360, boxTop + 44, 22, { bold: true, color: "1 1 1" });
     put(d.paid ? t("ps_pdf_paid", { date: momentWords(d.paid.at).replace(/,\s*\d{1,2}:.*$/, "") }) : t("ps_pdf_unpaid"), 360, boxTop + 61, 10, { bold: true, color: "1 1 1" });
-    y = Math.max(y, boxTop + 72) + 20;
+    while (bySize > 8 && textWidth(pdfText(by), bySize, true) > RIGHT - 372) bySize -= 0.5;
+    if (by) put(by, 360, boxTop + 76, bySize, { bold: true, color: "1 1 1" });
+    y = Math.max(y, boxTop + boxTall) + 20;
 
     var notes = [];
     if (!d.paid) notes.push(t("ps_pdf_notfinal"));
@@ -1314,26 +1316,46 @@
     return list;
   }
 
+  /* How it was paid (Cristy, December 27, 2026). Only she chooses it, and only she and that person are sent it. */
+  var METHODS = ["zelle", "direct_deposit", "check"];
+
   /* Payment sent (Cristy, December 25, 2026): green, with a check and words, never colour alone. */
+  function paidBy(paid) {
+    if (METHODS.indexOf(paid.method) === -1) return "";   // marked before December 27, 2026
+    return P.t("ps_by_" + paid.method, { n: paid.check_number });
+  }
+
   function paidBox(paid, key) {
-    var h = P.h;
+    var h = P.h, by = paidBy(paid);
     return h("div", { class: "ps-paid", role: "status" }, [P.icon("check"), h("div", null, [
       h("strong", { text: P.t("ps_paid_title") }),
-      h("p", { text: P.t(key, { amount: money(paid.amount_cents), date: momentWords(paid.at) }) })
+      h("p", { text: P.t(key, { amount: money(paid.amount_cents), date: momentWords(paid.at) }) }),
+      by ? h("p", { class: "ps-paidby", text: by }) : null
     ])]);
   }
 
   /* Only Cristy has this. It says what should be true, so a second tap changes nothing. */
   function markPaid(rv, g, paid) {
     if (V.s.paying) return;
-    var s = V.s;
+    var s = V.s, body = { period_id: rv.period.period_id, person_id: g.person_id, paid: paid, seen_total_cents: g.total_cents };
+    if (paid) {
+      var how = howOf(rv, g);
+      how.err = METHODS.indexOf(how.method) === -1 ? "ps_err_PAY_METHOD" : how.method === "check" && !/^\d{1,12}$/.test(how.number) ? "ps_err_CHECK_NUMBER" : "";
+      if (how.err) {
+        P.render();
+        focusOn(howId(g, how.err === "ps_err_CHECK_NUMBER" ? "number" : METHODS[0]));
+        return;
+      }
+      body.method = how.method;
+      if (how.method === "check") body.check_number = how.number;
+    }
     s.paying = g.person_id;
     s.note = null;
     P.render();
-    payCall("pay_mark_paid", { period_id: rv.period.period_id, person_id: g.person_id, paid: paid, seen_total_cents: g.total_cents }).then(function (res) {
+    payCall("pay_mark_paid", body).then(function (res) {
       if (!V || V.s !== s) return;
       s.paying = "";
-      if (res && res.ok === true) g.paid = res.paid;
+      if (res && res.ok === true) { g.paid = res.paid; delete howAll()[howKey(rv, g)]; }
       else {
         if (lockFailure(res)) return;
         s.note = { key: errKey(res), kind: "error" };
@@ -1343,17 +1365,52 @@
     });
   }
 
+  function howKey(rv, g) { return rv.period.period_id + "|" + g.person_id; }
+  function howAll() { return V.s.how || (V.s.how = {}); }
+  function howOf(rv, g) {
+    var all = howAll(), k = howKey(rv, g);
+    return all[k] || (all[k] = { method: "", number: "", err: "", open: false });
+  }
+  function howId(g, what) { return "ps-how-" + what + "-" + g.person_id; }
+  function focusOn(id) { var el = root.document.getElementById(id); if (el) el.focus(); }
+
+  /* The three choices, and the number only for a check. What is typed is kept without drawing again. */
+  function howPart(rv, g) {
+    var h = P.h, t = P.t, how = howOf(rv, g), off = !!V.s.paying;
+    return h("div", { class: "ps-how", role: "group", "aria-label": t("ps_how_title") + " " + g.person_name }, [
+      h("p", { class: "ps-label", text: t("ps_how_title") }),
+      h("div", { class: "ps-how-row" }, METHODS.map(function (m) {
+        return h("button", { type: "button", id: howId(g, m), class: "ps-how-btn", "aria-pressed": how.method === m ? "true" : "false", disabled: off,
+          on: { click: function () { how.method = m; how.err = ""; P.render(); focusOn(howId(g, m === "check" ? "number" : m)); } } },
+          [how.method === m ? P.icon("check") : null, h("span", { text: t("ps_how_" + m) })]);
+      })),
+      how.method === "check" ? h("div", { class: "ps-field" }, [
+        h("label", { class: "ps-label", for: howId(g, "number"), text: t("ps_how_number") }),
+        h("input", { id: howId(g, "number"), class: "ps-input", type: "text", inputmode: "numeric", autocomplete: "off", maxlength: "12", value: how.number,
+          disabled: off, "aria-invalid": how.err === "ps_err_CHECK_NUMBER" ? "true" : "false",
+          on: { input: function (e) { how.number = e.target.value.replace(/\D/g, ""); if (e.target.value !== how.number) e.target.value = how.number; } } })
+      ]) : null,
+      how.err ? h("p", { class: "ps-how-err", role: "alert", text: t(how.err) }) : null
+    ]);
+  }
+
   function payPart(rv, g) {
     var h = P.h, t = P.t, busy = V.s.paying === g.person_id;
     if (g.can_mark_paid !== true || !rv.period) return null;
-    if (!g.paid) {
+    var payButton = function (key) {
       return h("button", { type: "button", class: "btn ps-personbtn ps-paybtn", disabled: !!V.s.paying,
-        on: { click: function () { markPaid(rv, g, true); } } }, [P.icon("check"), h("span", { text: t(busy ? "ps_pay_saving" : "ps_pay_mark") }),
+        on: { click: function () { markPaid(rv, g, true); } } }, [P.icon("check"), h("span", { text: t(busy ? "ps_pay_saving" : key) }),
         h("span", { class: "sr-only", text: ", " + g.person_name })]);
+    };
+    if (!g.paid) {
+      return h("div", { class: "ps-paidpart" }, [howPart(rv, g), payButton("ps_pay_mark")]);
     }
     return h("div", { class: "ps-paidpart" }, [
       paidBox(g.paid, "ps_paid_owner"),
       g.paid.amount_cents !== g.total_cents ? h("p", { class: "ps-paiddiff", text: t("ps_paid_diff", { amount: money(g.total_cents - g.paid.amount_cents) }) }) : null,
+      paidBy(g.paid) ? null : howOf(rv, g).open ? h("div", { class: "ps-paidpart" }, [howPart(rv, g), payButton("ps_how_save")]) :
+        h("button", { type: "button", class: "link-btn ps-how-add", disabled: !!V.s.paying, on: { click: function () { howOf(rv, g).open = true; P.render(); focusOn(howId(g, METHODS[0])); } } },
+          [h("span", { text: t("ps_how_add") }), h("span", { class: "sr-only", text: ", " + g.person_name })]),
       h("button", { type: "button", class: "link-btn", disabled: !!V.s.paying, on: { click: function () { markPaid(rv, g, false); } } },
         [h("span", { text: t(busy ? "ps_pay_saving" : "ps_paid_undo") }), h("span", { class: "sr-only", text: ", " + g.person_name })])
     ]);
