@@ -441,6 +441,7 @@
     lock: "ccc.lock_until",
     draft: "ccc.draft",
     edu: "ccc.edu",
+    upd: "ccc.updated_to",
     party: "ccc.party:"
   };
 
@@ -848,6 +849,7 @@
         }
       }
     }
+    drawUpdate();
     var submit = $("req-submit");
     if (submit && !state.sending) submit.disabled = !isOnline();
     var offlineNote = $("req-offline");
@@ -969,6 +971,7 @@
         state.loadError = null;
         state.lastRefresh = Date.now();
         refreshEdu();
+        warmBundles();
         if (pushOn() || pushPending()) withPush(function (X) { X.check(); });
         if (DATA_ROUTES[currentRoute]) render();
         else updateChrome();
@@ -1127,7 +1130,7 @@
   /* Where app.js was served from, so a bundle is found whatever page the app runs on. */
   var HERE = ((doc.currentScript && doc.currentScript.src) || "").replace(/[^/]*$/, "");
 
-  function loadBundle(name) {
+  function loadBundle(name, quiet) {
     var b = BUNDLES[name];
     state.bundle[name] = 1;
     var left = b.js.length + 1;
@@ -1145,6 +1148,8 @@
       }
     }
     function missing() {
+      // One fetched ahead of time that did not come is simply asked for again when it is opened.
+      if (quiet && !(b.route && b.route.indexOf(currentRoute) >= 0)) { state.bundle[name] = 0; return; }
       state.bundle[name] = 2;
       render();
     }
@@ -1160,6 +1165,17 @@
     if (CFG.BUNDLED === true || state.bundle[name] === 3) return true;
     if (!state.bundle[name]) loadBundle(name);
     return false;
+  }
+
+  /* The two big screens people open most, fetched while they look at home, so a tap opens them at once. */
+  function warmBundles() {
+    if (CFG.BUNDLED === true || !isOnline()) return;
+    idle(function () {
+      ["statements", "wall"].forEach(function (key) {
+        var name = key === "wall" ? "wall" : "pay", on = state.token && state.dash && state.dash[key];
+        if (on && on.enabled === true && !state.bundle[name]) loadBundle(name, true);
+      });
+    });
   }
 
   /* What that screen shows while its files are on the way, or when they did not come. */
@@ -3121,6 +3137,71 @@
     }
   }
 
+  /* ---- A newer version (Cristy, December 27, 2026) ----
+     The app asks the site which version is live: soon after it opens, every time the person comes back to
+     it, and every five minutes on screen. When it is newer, a bar with one button says so on every screen.
+     Coming back to home or to sign in, where nothing can be lost, it updates by itself, once per version. */
+  var VERSION_MS = 5 * 60 * 1000;
+  var version = { next: "", busy: false, at: 0, going: false };
+
+  function drawUpdate() {
+    var box = $("update-banner");
+    if (!box) return;
+    var sig = version.next ? state.lang + (version.going ? "|going" : "") : "";
+    box.hidden = !sig;
+    if (box.getAttribute("data-sig") === sig) return;
+    box.setAttribute("data-sig", sig);
+    while (box.firstChild) box.removeChild(box.firstChild);
+    if (sig) append(box, [h("span", { text: t("update_ready") }),
+      h("button", { type: "button", id: "update-btn", disabled: version.going, on: { click: updateApp } }, t(version.going ? "update_busy" : "update_btn"))]);
+  }
+
+  /* The page is asked for past every saved copy first, so the reload really is the new version. */
+  function updateApp() {
+    if (version.going) return;
+    version.going = true;
+    drawUpdate();
+    var go = function () { root.clearTimeout(late); if (version.going) reloadPage(); };
+    var late = root.setTimeout(go, 8000);
+    Promise.all(["./", "index.html"].map(function (u) {
+      return root.fetch(HERE + u, { cache: "reload" }).catch(function () { return null; });
+    })).then(go);
+  }
+
+  function reloadPage() {
+    if (root.CCCReload) root.CCCReload();   // the tests watch this
+    else root.location.reload();
+  }
+
+  function checkVersion(back) {
+    if (version.busy || version.going || !isOnline()) return;
+    if (version.next) { if (back) quietUpdate(); return; }
+    if (Date.now() - version.at < 60000) return;
+    version.busy = true;
+    version.at = Date.now();
+    root.fetch(HERE + "config.js?now=" + version.at, { cache: "no-store" }).then(function (r) { return r.ok ? r.text() : ""; }).then(function (txt) {
+      version.busy = false;
+      var m = /APP_VERSION:\s*"([0-9A-Za-z.\-]{1,20})"/.exec(txt);
+      if (!m || m[1] === APP_VERSION) return;
+      version.next = m[1];
+      drawUpdate();
+      if (back) quietUpdate();
+    }).catch(function () { version.busy = false; });
+  }
+
+  function quietUpdate() {
+    if ((currentRoute !== "home" && currentRoute !== "login") || party || state.pin || store.get(K.upd) === version.next) return;
+    store.set(K.upd, version.next);
+    updateApp();
+  }
+
+  function watchVersion() {
+    if (CFG.API_MODE === "gas" || CFG.BUNDLED === true || typeof root.fetch !== "function" || !/^https?:$/.test(root.location.protocol)) return;
+    root.setTimeout(function () { checkVersion(false); }, 6000);
+    root.setInterval(function () { if (doc.visibilityState === "visible") checkVersion(false); }, VERSION_MS);
+    doc.addEventListener("visibilitychange", function () { if (doc.visibilityState === "visible") checkVersion(true); });
+  }
+
   function registerServiceWorker() {
     if (CFG.API_MODE === "gas" || !("serviceWorker" in root.navigator)) return;
     // Only the top level app gets offline support (not previews or test frames).
@@ -3215,7 +3296,8 @@
     wireChrome();
     // Wake the Apps Script backend while the person types their PIN: the first call after a new
     // deployment can take 25 seconds or answer with an error page. The answer is not used.
-    api("ping");
+    // Somebody already signed in asks for their dashboard at once, and that call wakes it just as well.
+    if (!state.token) api("ping");
 
     root.addEventListener("popstate", onHistoryChange);
     root.addEventListener("hashchange", onHistoryChange);
@@ -3247,6 +3329,7 @@
     booted = true;
     if (state.token) refreshDashboard();
     registerServiceWorker();
+    watchVersion();
   }
 
   if (!root.CCC_NO_BOOT && doc.getElementById("app")) {
