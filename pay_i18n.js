@@ -192,6 +192,7 @@
     ["ps_paid_mine", "Your payment of {amount} was sent on {date}.", "Tu pago de {amount} se envió el {date}."],
     ["ps_paid_owner", "{amount}, marked on {date}. This person sees it in green.", "{amount}, marcado el {date}. Esta persona lo ve en verde."],
     ["ps_paid_diff", "The total changed after you paid. Difference: {amount}", "El total cambió después de que pagaste. Diferencia: {amount}"],
+    ["ps_paid_who", "Marked by {name}", "Marcado por {name}"],
     ["ps_paid_undo", "Undo, not paid yet", "Deshacer, todavía no se pagó"],
     ["ps_team_hide", "Hide statement", "Ocultar el estado de cuenta"],
     ["ps_rev_empty", "Nothing to review in this period.", "No hay nada que revisar en este período."],
@@ -352,6 +353,7 @@
       "Esta la tiene el supervisor ahora."],
     ["ps_err_CLOSED", "This correction is already closed.", "Esta corrección ya está cerrada."],
     ["ps_err_NOT_FOUND", "That line is not here anymore. Tap Refresh.", "Esa línea ya no está aquí. Toca Actualizar."],
+    ["ps_err_NOT_PAYER", "You cannot change this payment. Ask Cristy.", "No puedes cambiar este pago. Pregúntale a Cristy."],
     ["ps_err_NOT_OWNER", "Only Cristy gives the final approval.", "Solo Cristy da la aprobación final."]
   ];
 
