@@ -1012,13 +1012,15 @@
         }, t("ps_period", { start: dayWords(q.start), end: dayWords(q.end) }));
       })));
     }
-    out.push(h("section", { class: "ps-summary", "aria-label": t("ps_total") }, [
+    out.push(h("section", { class: "ps-summary" + (p.paid ? " ps-is-paid" : ""), "aria-label": t("ps_total") }, [
+      p.paid ? h("p", { class: "ps-paidtag" }, [P.icon("check"), h("span", { text: t("ps_paid_tag") })]) : null,
       h("p", { class: "ps-sum-label", text: t("ps_period", { start: dayWords(p.start), end: dayWords(p.end, true) }) }),
       h("p", { class: "ps-sum-total", text: money(p.total_cents) }),
       h("p", { class: "ps-sum-sub", text: t("ps_total") }),
       p.payday ? h("p", { class: "ps-sum-sub", text: t("ps_payday", { date: dayWords(p.payday, true) }) }) : null,
       p.held_count ? h("p", { class: "ps-sum-held", text: t(p.held_count === 1 ? "ps_held_one" : "ps_held_many", { n: p.held_count }) }) : null
     ]));
+    if (p.paid) out.push(paidBox(p.paid, "ps_paid_mine"));
     var sup = s.role === "supervisor" || s.role === "owner";
     if (p.red_count) {
       out.push(h("div", { class: "ps-redbanner", role: "status" }, [P.icon("alert"), h("div", null, [
@@ -1074,18 +1076,64 @@
     return list;
   }
 
+  /* Payment sent (Cristy, December 25, 2026): green, with a check and words, never colour alone. */
+  function paidBox(paid, key) {
+    var h = P.h;
+    return h("div", { class: "ps-paid", role: "status" }, [P.icon("check"), h("div", null, [
+      h("strong", { text: P.t("ps_paid_title") }),
+      h("p", { text: P.t(key, { amount: money(paid.amount_cents), date: momentWords(paid.at) }) })
+    ])]);
+  }
+
+  /* Only Cristy has this. It says what should be true, so a second tap changes nothing. */
+  function markPaid(rv, g, paid) {
+    if (V.s.paying) return;
+    var s = V.s;
+    s.paying = g.person_id;
+    s.note = null;
+    P.render();
+    payCall("pay_mark_paid", { period_id: rv.period.period_id, person_id: g.person_id, paid: paid, seen_total_cents: g.total_cents }).then(function (res) {
+      if (!V || V.s !== s) return;
+      s.paying = "";
+      if (res && res.ok === true) g.paid = res.paid;
+      else {
+        if (lockFailure(res)) return;
+        s.note = { key: errKey(res), kind: "error" };
+        load();   // the answer may have been lost on the way: ask what is true
+      }
+      P.render();
+    });
+  }
+
+  function payPart(rv, g) {
+    var h = P.h, t = P.t, busy = V.s.paying === g.person_id;
+    if (g.can_mark_paid !== true || !rv.period) return null;
+    if (!g.paid) {
+      return h("button", { type: "button", class: "btn ps-personbtn ps-paybtn", disabled: !!V.s.paying,
+        on: { click: function () { markPaid(rv, g, true); } } }, [P.icon("check"), h("span", { text: t(busy ? "ps_pay_saving" : "ps_pay_mark") }),
+        h("span", { class: "sr-only", text: ", " + g.person_name })]);
+    }
+    return h("div", { class: "ps-paidpart" }, [
+      paidBox(g.paid, "ps_paid_owner"),
+      g.paid.amount_cents !== g.total_cents ? h("p", { class: "ps-paiddiff", text: t("ps_paid_diff", { amount: money(g.total_cents - g.paid.amount_cents) }) }) : null,
+      h("button", { type: "button", class: "link-btn", disabled: !!V.s.paying, on: { click: function () { markPaid(rv, g, false); } } },
+        [h("span", { text: t(busy ? "ps_pay_saving" : "ps_paid_undo") }), h("span", { class: "sr-only", text: ", " + g.person_name })])
+    ]);
+  }
+
   function personCard(rv, g) {
     var h = P.h, t = P.t, s = V.s;
     var open = !!s.openPeople[g.person_id];
     var chips = [h("span", { class: "ps-count", text: t(g.line_count === 1 ? "ps_team_lines_one" : "ps_team_lines_many", { n: g.line_count }) })];
     if (g.held_count) chips.push(h("span", { class: "ps-count", text: t("ps_rev_held", { n: g.held_count }) }));
     if (g.red_count) chips.push(h("span", { class: "ps-count ps-count-red", text: t("ps_rev_red", { n: g.red_count }) }));
-    var card = h("section", { class: "ps-personcard" + (g.red_count ? " ps-personcard-red" : "") }, [
+    var card = h("section", { class: "ps-personcard" + (g.red_count ? " ps-personcard-red" : "") + (g.paid ? " ps-personcard-paid" : "") }, [
       h("h3", { class: "ps-personname", text: g.person_name }),
       h("p", { class: "ps-persontotal", text: money(g.total_cents) }),
       h("p", { class: "ps-sum-sub", text: t("ps_team_total") }),
       h("div", { class: "ps-counts" }, chips),
       g.held_count ? h("p", { class: "ps-sum-held", text: t(g.held_count === 1 ? "ps_held_one" : "ps_held_many", { n: g.held_count }) }) : null,
+      payPart(rv, g),
       h("button", {
         type: "button", class: "btn btn-secondary ps-personbtn", "aria-expanded": open ? "true" : "false",
         on: { click: function () { if (open) delete s.openPeople[g.person_id]; else s.openPeople[g.person_id] = true; P.render(); } }
