@@ -89,6 +89,35 @@
     });
   }
 
+  /* From the people list of a client chat: finds the client of that chat and opens its form. */
+  function openForm(tid) {
+    var was = V = blank(), token = P.state.token;
+    V.fresh = false;
+    V.busy = V.finding = true;
+    function gone() { return V !== was || token !== P.state.token; }
+    function fail(res) { V.busy = V.finding = false; V.err = errKey(res); redraw(); }
+    P.api("client_view", { token: token }).then(function (res) {
+      if (gone() || signedOut(res)) return;
+      if (!res || !res.ok) return fail(res);
+      V.list = arr(res.clients);
+      (function next(i) {
+        if (i >= V.list.length) { V.busy = V.finding = false; return redraw(); }
+        var id = str(V.list[i].client_id);
+        P.api("client_chat_options", { token: token, client_id: id }).then(function (o) {
+          if (gone() || signedOut(o)) return;
+          if (!o || !o.ok) return fail(o);
+          var c = arr(o.chats).filter(function (x) { return x.thread_id === tid; })[0];
+          if (!c) return next(i + 1);
+          V.finding = false;
+          V.pick = id;
+          V.opts = o;
+          load();
+          if (route === "clients") edit(c);
+        });
+      })(0);
+    });
+  }
+
   function live() {
     return !!(V && V.data && arr(V.data.turns).some(function (x) { return x.inspection_status === "in_progress"; }));
   }
@@ -425,13 +454,17 @@
     wire();
     route = "clients";
     if (!V) V = blank();
+    if (P.state.editClientChat && !isClient()) {
+      openForm(P.state.editClientChat);
+      P.state.editClientChat = "";
+    }
     if (V.fresh) {
       V.fresh = false;
       root.setTimeout(function () { if (V && !V.busy) { load(); if (V.pick) loadChats(); } }, 0);
     }
     var office = !isClient(), body;
     if (V.form) body = formScreen();
-    else if (office && V.pick ? V.data : office ? V.list : V.data) body = !office ? clientScreen() : V.pick ? officeScreen() : listScreen();
+    else if (office && V.pick ? V.data : office ? V.list && !V.finding : V.data) body = !office ? clientScreen() : V.pick ? officeScreen() : listScreen();
     else {
       body = [el("div", { class: "page-head" }, [office ? V.pick ? back(t("cl_all"), function () { pickClient(""); }) : P.backButton("home") : null,
         el("h1", { text: office ? t("cl_title") : t("app_name") })]),
