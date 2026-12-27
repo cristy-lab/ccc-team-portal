@@ -660,8 +660,8 @@
     wishPending: {} // person id -> {emoji: true} while a wish is on its way
   };
 
-  var ROUTES = ["login", "choose", "verify", "home", "calendar", "request", "requests", "done", "training", "welcome", "messages", "chat", "status", "states", "values", "supplies", "wall", "pay", "reads", "division", "divisions", "regionhealth", "clients", "inspections", "surveys"];
-  var AUTH_ROUTES = { home: 1, calendar: 1, request: 1, requests: 1, done: 1, training: 1, welcome: 1, messages: 1, chat: 1, status: 1, states: 1, values: 1, supplies: 1, wall: 1, pay: 1, reads: 1, division: 1, divisions: 1, regionhealth: 1, clients: 1, inspections: 1 };
+  var ROUTES = ["login", "choose", "verify", "home", "calendar", "request", "requests", "done", "training", "welcome", "messages", "chat", "status", "states", "values", "supplies", "wall", "pay", "reads", "division", "divisions", "regionhealth", "clients", "inspections", "surveys", "myday"];
+  var AUTH_ROUTES = { home: 1, calendar: 1, request: 1, requests: 1, done: 1, training: 1, welcome: 1, messages: 1, chat: 1, status: 1, states: 1, values: 1, supplies: 1, wall: 1, pay: 1, reads: 1, division: 1, divisions: 1, regionhealth: 1, clients: 1, inspections: 1, myday: 1 };
   // states (0.4.0) is not here on purpose: it needs no dashboard, so a failing one cannot stop it.
   var DATA_ROUTES = { home: 1, calendar: 1, requests: 1 };
   var OPEN_RE = /^([do]:[A-Za-z0-9_.]{1,64}|[gc]:[a-z0-9]+(-[a-z0-9]+)*)$/;
@@ -756,6 +756,7 @@
     // Daily Reads: the owner's alone, the same way, from dashboard.daily_reads.enabled.
     if (route === "reads" && !readsOn()) route = "home";
     if (route === "surveys" && !isOwner()) route = "home";
+    if (route === "myday" && !myDayOn()) route = "home";
     // Choose your division (docs/API.md 21).
     if (route === "division" && !divOn("pick") && !divOn("done")) route = "home";
     if (route === "divisions" && !divOn("review")) route = "home";
@@ -789,6 +790,7 @@
     if (root.CCCClients) root.CCCClients.route(route);
     if (root.CCCInsp) root.CCCInsp.route(route);
     if (root.CCCSurveys) root.CCCSurveys.route(route);
+    if (root.CCCMyDay) root.CCCMyDay.route(route);
 
     var app = $("app");
     if (!app) return;
@@ -936,6 +938,7 @@
     if (root.CCCClients) root.CCCClients.reset();
     if (root.CCCInsp) root.CCCInsp.reset();
     if (root.CCCSurveys) root.CCCSurveys.reset();
+    if (root.CCCMyDay) root.CCCMyDay.reset();
     divLater = false;
     if (root.CCCPreview) root.CCCPreview.reset();
     if (root.CCCWall) root.CCCWall.reset();
@@ -1097,6 +1100,7 @@
     inspections: { route: "inspections", js: ["inspections_i18n.js", "inspections.js"] },
     // The answers to the supervisor survey, owner only.
     surveys: { route: "surveys", js: ["surveys_i18n.js", "surveys.js"] },
+    myday: { route: "myday", js: ["myday_i18n.js", "myday.js"] },
     // 0.4.2: the owner preview controls, her phone only, like the Status bundle (13.14).
     preview: { route: "training", js: ["preview.js"] },
     letter: { route: "welcome", js: [] },
@@ -1721,6 +1725,8 @@
     return h("nav", { class: "tiles", "aria-label": t("app_name") }, [
       // POP-168: first, and only while the backend says this cleaner is not in a division yet.
       divOn("pick") ? tile({ route: "division", icon: "team", tone: "ti-peach", title: t("tile_pick_title"), sub: t("tile_pick_sub") }) : null,
+      // My Day (Cristy, December 27, 2026): the reason to open the app every day, so it comes first.
+      myDayOn() ? tile({ route: "myday", icon: "calendar", tone: "ti-blue", title: t("tile_md_title"), sub: t("tile_md_sub") }) : null,
       // POP-175: first for a supervisor, and never there for a cleaner or a client.
       inspOn() ? tile({ route: "inspections", icon: "survey", tone: "ti-navy", title: t("tile_insp_title"), sub: t("tile_insp_sub") }) : null,
       dayOff ? tile({ external: true, href: dayOff, icon: "dayOff", tone: "ti-peach", title: t("tile_dayoff_title"), sub: t("tile_dayoff_sub") }) : null,
@@ -1789,6 +1795,11 @@
   function inspOn() {
     var i = state.dash && state.dash.inspections;
     return !!(i && i.enabled === true);
+  }
+  /* dashboard.my_day is there only for a person the backend opened My Day for. */
+  function myDayOn() {
+    var m = state.dash && state.dash.my_day;
+    return !!(m && m.enabled === true);
   }
   var divLater = false; // "Not now" on the picker, for this visit only
 
@@ -3033,6 +3044,11 @@
   SCREENS.surveys = function () {
     if (bundleReady("surveys") && root.CCCSurveys) return root.CCCSurveys.screen();
     return h("div", { class: "sv" }, [h("div", { class: "page-head" }, [backButton("home"), h("h1", { text: t("tile_sv_title") })]), bundleWait("surveys")]);
+  };
+
+  SCREENS.myday = function () {
+    if (bundleReady("myday") && root.CCCMyDay) return root.CCCMyDay.screen();
+    return h("div", { class: "md" }, [h("div", { class: "page-head" }, [backButton("home"), h("h1", { text: t("tile_md_title") })]), bundleWait("myday")]);
   };
 
   SCREENS.inspections = function () {
