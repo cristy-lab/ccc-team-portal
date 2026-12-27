@@ -45,6 +45,8 @@
 .ps-flag-error, .ps-flag-off { color: var(--danger-text); }
 .ps-flag-check { color: var(--success-text); }
 .ps-person { font-size: 14px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.ps-place { margin-top: 2px !important; font-size: 15px; font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+.ps-personname + .ps-place { margin: 0 0 8px !important; }
 .ps-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 .ps-what { min-width: 0; }
 .ps-date { font-size: 14px; font-weight: 600; color: var(--muted); }
