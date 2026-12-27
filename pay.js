@@ -677,6 +677,7 @@
     return [h("div", { class: "ps-form", role: "form", "aria-labelledby": "ps-form-head", on: { input: parts.fixing } }, [
       h("h2", { id: "ps-form-head", class: "pay-head", tabindex: "-1", text: t(f.reply ? "ps_reply_label" : "ps_mc_add") }),
       h("p", { class: "ps-person", text: f.who.person_name + (p.start ? " · " + t("ps_period", { start: dayWords(p.start), end: dayWords(p.end) }) : "") }),
+      place(f.who),
       h("p", { class: "pay-body", text: t("ps_mc_lead") }),
       f.reply ? thread(f.who.correction) : null,
       h("div", { class: "ps-paynote" }, [P.icon("lock"), h("p", { text: t("ps_mc_pay_note") })]),
@@ -727,6 +728,7 @@
     return [h("div", { class: "ps-form", role: "form", "aria-labelledby": "ps-form-head", on: { input: parts.fixing } }, [
       h("h2", { id: "ps-form-head", class: "pay-head", tabindex: "-1", text: t("ps_rm_remove") }),
       h("p", { class: "ps-person", text: f.line.person_name }),
+      place(f.line),
       lineCard(f.line, { compact: true }),
       h("p", { class: "pay-body", text: t(owner ? "ps_rm_lead_owner" : "ps_rm_lead") }),
       parts.pick("reason_code", t("ps_rm_why"), WHYS.map(function (c) { return [c, t("ps_rm_why_" + c)]; }), true),
@@ -747,6 +749,7 @@
     var card = h("article", { class: "ps-line ps-missing ps-removal" }, [
       badge(gone ? "ps_rm_gone" : "ps_rm_remove"),
       opts.person ? h("p", { class: "ps-person", text: line.person_name }) : null,
+      opts.person ? place(line) : null,
       h("dl", { class: "ps-mc" }, facts.map(function (r) { return h("div", null, [h("dt", { text: t(r[0]) }), h("dd", { text: r[1] })]); }))
     ]);
     card.appendChild(correctionBox(c, line, opts.act !== false));
@@ -760,6 +763,7 @@
     var card = h("article", { class: "ps-line ps-missing" }, [
       badge("ps_mc_badge"),
       opts.person ? h("p", { class: "ps-person", text: line.person_name }) : null,
+      opts.person ? place(line) : null,
       h("dl", { class: "ps-mc" }, [["ps_mc_date", "local_date"], ["ps_mc_unit", "property"], ["ps_mc_type", "service"], ["ps_field_cleaned_with", "cleaned_with"]].map(function (r) {
         return h("div", null, [h("dt", { text: t(r[0]) }), h("dd", { text: fieldValueWords(r[1], facts[r[1]]) })]);
       }))
@@ -971,6 +975,7 @@
         h("strong", { text: line.flag.label[L] })
       ]) : null,
       opts.person ? h("p", { class: "ps-person", text: line.person_name }) : null,
+      opts.person ? place(line) : null,
       h("div", { class: "ps-top" }, [
         h("div", { class: "ps-what" }, [
           !line.title && line.date ? h("p", { class: "ps-date", text: dayWords(line.date) }) : null,
@@ -1309,6 +1314,17 @@
     return h("p", { class: "ps-sum-label", text: t("ps_period", { start: dayWords(rv.period.start), end: dayWords(rv.period.end, true) }) });
   }
 
+  /* Region and division under a name, wherever somebody approves (Cristy, December 27, 2026). */
+  function placeWords(o) {
+    var d = o && o.division, r = (o && o.region) || "";
+    var w = d ? P.t(d.letter ? "ps_div_letter" : "ps_div", { x: d.letter, who: d.leader }) : "";
+    return r && w ? r + " · " + w : r || w;
+  }
+  function place(o) {
+    var w = placeWords(o);
+    return w ? P.h("p", { class: "ps-place", text: w }) : null;
+  }
+
   // Team review by cleaner (Cristy, December 17, 2026): supervisors write the checks, so each
   // cleaner they review gets a card with the total to pay and a full statement that matches what
   // that cleaner sees on My pay. The backend groups only the lines this reviewer may already see.
@@ -1317,7 +1333,7 @@
     var by = {}, list = [];
     rv.lines.forEach(function (l) {
       var g = by[l.person_id];
-      if (!g) { g = by[l.person_id] = { person_id: l.person_id, person_name: l.person_name, line_count: 0, total_cents: 0, held_count: 0, red_count: 0 }; list.push(g); }
+      if (!g) { g = by[l.person_id] = { person_id: l.person_id, person_name: l.person_name, region: l.region, division: l.division, line_count: 0, total_cents: 0, held_count: 0, red_count: 0 }; list.push(g); }
       g.line_count++;
       if (l.on_hold) g.held_count++;
       else if (l.amount_cents !== null && l.amount_cents !== undefined) g.total_cents += l.amount_cents;
@@ -1439,6 +1455,7 @@
     if (g.red_count) chips.push(h("span", { class: "ps-count ps-count-red", text: t("ps_rev_red", { n: g.red_count }) }));
     var card = h("section", { class: "ps-personcard" + (g.red_count ? " ps-personcard-red" : "") + (g.paid ? " ps-personcard-paid" : "") }, [
       h("h3", { class: "ps-personname", text: g.person_name }),
+      place(g),
       h("p", { class: "ps-persontotal", text: money(g.total_cents) }),
       h("p", { class: "ps-sum-sub", text: t("ps_team_total") }),
       h("div", { class: "ps-counts" }, chips),
@@ -1531,6 +1548,7 @@
       var l = byLine[c.line_id];
       out.push(h("section", { class: "ps-auditcard" }, [
         h("p", { class: "ps-person", text: c.person_name + (l ? " · " + dayWords(l.date) + " · " + (l.property || "") : "") }),
+        place(c.division || c.region ? c : l),
         h("p", { class: "ps-corr-meta", text: (l && l.kind === MISSING ? t("ps_mc_badge") + " · " : l && l.kind === REMOVE ? t("ps_rm_remove") + " · " : "") + c.correction_id }),
         auditList(c)
       ]));
