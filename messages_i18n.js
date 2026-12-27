@@ -159,6 +159,7 @@
     ["msg_crop_middle", "The photo is back in the middle.", "La foto volvió al centro."],
     ["msg_crop_edge", "That is the edge of the photo.", "Ese es el borde de la foto."],
     ["msg_members", "Members ({n})", "Miembros ({n})"],
+    ["msg_client_people", "Add or remove people", "Agregar o quitar personas"],
     ["msg_members_head", "Who is in this group", "Quién está en este grupo"],
     ["msg_av_views", "You opened many pictures in a short time. Please try again later.",
       "Abrió muchas fotos en poco tiempo. Por favor, intente de nuevo más tarde."],
