@@ -404,6 +404,7 @@
     var s = V.s;
     s.loading = true;
     s.at = now();
+    loadLogo();
     var wantReview = s.role !== "cleaner";
     var pick = s.pick || (s.review && s.review.period ? s.review.period.period_id : "");
     Promise.all([
@@ -997,6 +998,241 @@
     return card;
   }
 
+  /* ---- the statement as a PDF (Cristy, December 27, 2026) ---- */
+  /* Made on the phone from what this screen already holds, one pay period at a time. Nothing is sent
+     anywhere and nothing is kept: a person can only save what the backend already let them see. */
+
+  var COMPANY = "Cristal Clear Cleaning LLC";
+  var logo = null;     // { data, w, h } once it is in. Without it the statement is made with words only.
+
+  function loadLogo() {
+    if (logo || !root.Image) return;
+    var img = new root.Image();
+    img.onload = function () {
+      try {
+        var c = root.document.createElement("canvas"), g = c.getContext("2d");
+        c.width = img.naturalWidth; c.height = img.naturalHeight;
+        g.fillStyle = "#FFFFFF"; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0);
+        logo = { data: root.atob(c.toDataURL("image/jpeg", 0.92).split(",")[1]), w: c.width, h: c.height };
+      } catch (e) { logo = null; }
+    };
+    img.src = "img/logo.png";
+  }
+
+  /* Widths of Helvetica and Helvetica Bold, characters 32 to 126, in thousandths. */
+  var W_REG = [278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584];
+  var W_BOLD = [278,333,474,556,556,889,722,238,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,333,333,584,584,584,611,975,722,722,722,722,667,611,778,722,278,556,722,611,833,722,778,667,778,722,667,611,722,667,944,667,667,611,333,278,333,584,556,333,556,611,556,611,556,333,611,611,278,278,556,278,889,611,611,611,611,389,556,333,611,556,778,556,556,500,389,280,389,584];
+
+  /* Letters the PDF fonts know. Anything else becomes a plain letter or a question mark. */
+  function pdfText(s) {
+    s = String(s === null || s === undefined ? "" : s).replace(/[\s\u00a0\u202f\u2009]+/g, " ").replace(/[\u2018\u2019]/g, "'")
+      .replace(/[\u201c\u201d]/g, '"').replace(/[\u2010-\u2015\u2212]/g, "-").replace(/\u2026/g, "...").trim();
+    if (s.normalize) s = s.normalize("NFC");
+    return s.replace(/[^\x20-\x7e\u00a1-\u00ff]/g, function (c) {
+      var plain = c.normalize ? c.normalize("NFD").charAt(0) : "?";
+      return /[\x20-\x7e]/.test(plain) ? plain : "?";
+    });
+  }
+
+  function textWidth(s, size, bold) {
+    var tab = bold ? W_BOLD : W_REG, n = 0;
+    for (var i = 0; i < s.length; i++) {
+      var c = s.charCodeAt(i);
+      if (c > 126) c = s.charAt(i).normalize ? s.charAt(i).normalize("NFD").charCodeAt(0) : 110;
+      n += tab[c - 32] || 556;
+    }
+    return n * size / 1000;
+  }
+
+  function wrap(s, size, bold, width) {
+    var out = [], row = "";
+    pdfText(s).split(" ").forEach(function (word) {
+      while (textWidth(word, size, bold) > width) {   // one very long word is cut, never lost
+        var cut = word.length - 1;
+        while (cut > 1 && textWidth(word.slice(0, cut), size, bold) > width) cut--;
+        if (row) { out.push(row); row = ""; }
+        out.push(word.slice(0, cut));
+        word = word.slice(cut);
+      }
+      var next = row ? row + " " + word : word;
+      if (row && textWidth(next, size, bold) > width) { out.push(row); row = word; }
+      else row = next;
+    });
+    if (row) out.push(row);
+    return out;
+  }
+
+  /* d: { name, period: { start, end, payday }, lines, total_cents, held_count, paid }. Returns the bytes. */
+  function statementPdf(d) {
+    var t = P.t, L = lang(), pages = [], ops, y;
+    var NAVY = "0.110 0.090 0.373", INK = "0.13 0.13 0.20", GRAY = "0.38 0.38 0.45", GREEN = "0.078 0.318 0.184", AMBER = "0.478 0.286 0.020";
+    var LEFT = 48, RIGHT = 564, BOTTOM = 64;
+    var fill = function (rgb, x, top, w, h) { ops.push(rgb + " rg " + x + " " + (792 - top - h).toFixed(2) + " " + w + " " + h + " re f"); };
+    var put = function (s, x, base, size, o) {
+      o = o || {};
+      s = pdfText(s);
+      if (o.right) x -= textWidth(s, size, o.bold);
+      ops.push("BT /" + (o.bold ? "F2" : "F1") + " " + size + " Tf " + (o.color || INK) + " rg " + x.toFixed(2) + " " + (792 - base).toFixed(2) +
+        " Td (" + s.replace(/([\\()])/g, "\\$1") + ") Tj ET");
+    };
+    var COL = { date: LEFT + 8, home: 134, service: 326, time: 408, amount: RIGHT - 8 };
+    var head = function () {
+      fill(NAVY, LEFT, y, RIGHT - LEFT, 22);
+      [["date", "ps_pdf_date"], ["home", "ps_pdf_home"], ["service", "ps_pdf_service"], ["time", "ps_pdf_time"], ["amount", "ps_pdf_amount"]].forEach(function (c) {
+        put(t(c[1]), COL[c[0]], y + 15, 9.5, { bold: true, color: "1 1 1", right: c[0] === "amount" });
+      });
+      y += 22;
+    };
+    var page = function (first) {
+      ops = [];
+      pages.push(ops);
+      if (first) return;
+      put(COMPANY, LEFT, 52, 10, { bold: true, color: NAVY });
+      put(d.name + ", " + span, RIGHT, 52, 10, { color: GRAY, right: true });
+      y = 66;
+      head();
+    };
+    var span = t("ps_period", { start: dayWords(d.period.start, true), end: dayWords(d.period.end, true) });
+
+    page(true);
+    if (logo) {
+      var lw = 216, lh = lw * logo.h / logo.w;
+      ops.push("q " + lw.toFixed(2) + " 0 0 " + lh.toFixed(2) + " " + LEFT + " " + (792 - 42 - lh).toFixed(2) + " cm /Logo Do Q");
+    } else put(COMPANY, LEFT, 76, 17, { bold: true, color: NAVY });
+    put(t("ps_pdf_title"), RIGHT, 68, 18, { bold: true, color: NAVY, right: true });
+    if (logo) put(COMPANY, RIGHT, 86, 11, { color: GRAY, right: true });
+    fill(NAVY, LEFT, 112, RIGHT - LEFT, 2);
+
+    y = 138;
+    var facts = [["ps_pdf_name", d.name], ["ps_pdf_period", span]];
+    if (d.period.payday) facts.push(["ps_pdf_payday", dayWords(d.period.payday, true)]);
+    facts.forEach(function (f) {
+      put(t(f[0]), LEFT, y, 9.5, { color: GRAY });
+      wrap(f[1], 11.5, true, 200).forEach(function (row) { put(row, LEFT + 78, y, 11.5, { bold: true }); y += 15; });
+      y += 5;
+    });
+    var boxTop = 126, tone = d.paid ? GREEN : NAVY;
+    fill(tone, 346, boxTop, RIGHT - 346, 72);
+    put(t("ps_pdf_total"), 360, boxTop + 20, 10, { color: "1 1 1" });
+    put(money(d.total_cents), 360, boxTop + 44, 22, { bold: true, color: "1 1 1" });
+    put(d.paid ? t("ps_pdf_paid", { date: momentWords(d.paid.at).replace(/,\s*\d{1,2}:.*$/, "") }) : t("ps_pdf_unpaid"), 360, boxTop + 61, 10, { bold: true, color: "1 1 1" });
+    y = Math.max(y, boxTop + 72) + 20;
+
+    var notes = [];
+    if (!d.paid) notes.push(t("ps_pdf_notfinal"));
+    else if (d.paid.amount_cents !== d.total_cents) notes.push(t("ps_pdf_diff", { amount: money(d.paid.amount_cents), total: money(d.total_cents) }));
+    if (d.held_count) notes.push(t(d.held_count === 1 ? "ps_held_one" : "ps_held_many", { n: d.held_count }));
+    notes.forEach(function (n) { wrap(n, 10, false, RIGHT - LEFT).forEach(function (row) { put(row, LEFT, y, 10, { color: AMBER }); y += 14; }); });
+    if (notes.length) y += 4;
+
+    head();
+    var lines = d.lines.slice().sort(function (a, b) {
+      var da = a.date || "9", db = b.date || "9";
+      return da < db ? -1 : da > db ? 1 : a.line_id < b.line_id ? -1 : a.line_id > b.line_id ? 1 : 0;
+    });
+    lines.forEach(function (l, i) {
+      var home = wrap(l.title ? l.title[L] : l.property || t("ps_kind_" + l.kind), 10, true, COL.service - COL.home - 10);
+      var small = l.crew && l.crew.length > 1 ? wrap(t("ps_crew", { names: l.crew.join(", ") }), 8.5, false, COL.service - COL.home - 10) : [];
+      var service = l.service ? wrap(serviceWords(l.service), 9.5, false, COL.time - COL.service - 8) : [];
+      var time = [], dur = durationWords(l);
+      if (l.clock_in && l.clock_out) time.push(t("ps_clock", { in: clockWords(l.clock_in), out: clockWords(l.clock_out) }));
+      else if (l.clock_in) time = wrap(t("ps_clock_open", { in: clockWords(l.clock_in) }), 8.5, false, 92);
+      if (dur) time.push(dur);
+      time = [].concat.apply([], time.map(function (s) { return wrap(s, 8.5, false, 96); }));
+      var amount = l.on_hold ? [t("ps_pdf_hold")] : [money(l.amount_cents)];
+      var tall = Math.max(home.length * 12.5 + small.length * 11, service.length * 12, time.length * 11, 12.5) + 11;
+      if (y + tall > 792 - BOTTOM) page(false);
+      if (i % 2) fill("0.957 0.957 0.976", LEFT, y, RIGHT - LEFT, +tall.toFixed(2));
+      var base = y + 15;
+      put(l.date ? dayWords(l.date) : "", COL.date, base, 9.5);
+      home.forEach(function (s, k) { put(s, COL.home, base + k * 12.5, 10, { bold: true }); });
+      small.forEach(function (s, k) { put(s, COL.home, base + home.length * 12.5 + k * 11 - 1, 8.5, { color: GRAY }); });
+      service.forEach(function (s, k) { put(s, COL.service, base + k * 12, 9.5); });
+      time.forEach(function (s, k) { put(s, COL.time, base + k * 11, 8.5, { color: GRAY }); });
+      put(amount[0], COL.amount, base, l.on_hold ? 9.5 : 10.5, { bold: true, right: true, color: l.on_hold ? AMBER : INK });
+      y += tall;
+    });
+    if (y + 34 > 792 - BOTTOM) page(false);
+    fill(NAVY, LEFT, y + 2, RIGHT - LEFT, 1.2);
+    put(t("ps_pdf_total"), COL.home, y + 21, 11.5, { bold: true });
+    put(money(d.total_cents), COL.amount, y + 21, 13, { bold: true, right: true, color: tone });
+
+    var made = t("ps_pdf_made", { date: momentWords(new Date(now()).toISOString()) });
+    pages.forEach(function (o, i) {
+      ops = o;
+      put(COMPANY + ". " + made, LEFT, 792 - 34, 8.5, { color: GRAY });
+      put(t("ps_pdf_page", { n: i + 1, of: pages.length }), RIGHT, 792 - 34, 8.5, { color: GRAY, right: true });
+    });
+
+    /* The file: catalog, page list, two fonts, the logo, then a page and its drawing for each page. */
+    var objs = [null, "<< /Type /Catalog /Pages 2 0 R /Lang (" + (L === "es" ? "es-US" : "en-US") + ") >>", ""];
+    objs.push("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
+    objs.push("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
+    var res = "/Font << /F1 3 0 R /F2 4 0 R >>";
+    if (logo) {
+      objs.push("<< /Type /XObject /Subtype /Image /Width " + logo.w + " /Height " + logo.h +
+        " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length " + logo.data.length + " >>\nstream\n" + logo.data + "\nendstream");
+      res += " /XObject << /Logo 5 0 R >>";
+    }
+    objs.push("<< /Title (" + pdfText(COMPANY + ", " + t("ps_pdf_title") + ", " + d.name).replace(/([\\()])/g, "\\$1") + ") /Author (" + COMPANY + ") >>");
+    var info = objs.length - 1, kids = [];
+    pages.forEach(function (o) {
+      var s = o.join("\n");
+      kids.push(objs.length + " 0 R");
+      objs.push("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << " + res + " >> /Contents " + (objs.length + 1) + " 0 R >>");
+      objs.push("<< /Length " + s.length + " >>\nstream\n" + s + "\nendstream");
+    });
+    objs[2] = "<< /Type /Pages /Count " + pages.length + " /Kids [" + kids.join(" ") + "] >>";
+    var file = "%PDF-1.4\n%\u00e2\u00e3\u00cf\u00d3\n", at = [];
+    for (var i = 1; i < objs.length; i++) { at.push(file.length); file += i + " 0 obj\n" + objs[i] + "\nendobj\n"; }
+    var xref = file.length;
+    file += "xref\n0 " + objs.length + "\n0000000000 65535 f \n" + at.map(function (n) { return ("000000000" + n).slice(-10) + " 00000 n \n"; }).join("") +
+      "trailer\n<< /Size " + objs.length + " /Root 1 0 R /Info " + info + " 0 R >>\nstartxref\n" + xref + "\n%%EOF\n";
+    var bytes = new Uint8Array(file.length);
+    for (var b = 0; b < file.length; b++) bytes[b] = file.charCodeAt(b) & 255;
+    return bytes;
+  }
+
+  /* On an iPhone the app on the home screen has no way back from an opened file (the calendar PDF,
+     September 29, 2026), so there the share sheet opens over the app: Save to Files, Print, Mail. */
+  function saveFile(bytes, name) {
+    var nav = root.navigator || {}, type = { type: "application/pdf" };
+    var link = function () {
+      var url = root.URL.createObjectURL(new root.Blob([bytes], type));
+      var a = P.h("a", { href: url, download: name });
+      a.hidden = true;
+      root.document.body.appendChild(a);
+      a.click();
+      a.remove();
+      root.setTimeout(function () { root.URL.revokeObjectURL(url); }, 60000);
+    };
+    var apple = /iPhone|iPad|iPod/.test(nav.userAgent || "") || (/Mac/.test(nav.platform || "") && nav.maxTouchPoints > 1);
+    var file = null;
+    try { file = new root.File([bytes], name, type); } catch (e) { file = null; }
+    if (apple && file && nav.share && nav.canShare && nav.canShare({ files: [file] })) {
+      return nav.share({ files: [file] }).catch(function (e) { if (!e || e.name !== "AbortError") link(); });
+    }
+    link();
+    return Promise.resolve();
+  }
+
+  function download(d) {
+    V.s.note = null;
+    try {
+      var who = pdfText(d.name).normalize("NFD").replace(/[^A-Za-z0-9 ]/g, "").trim() || "CCC";
+      saveFile(statementPdf(d), pdfText(P.t("ps_pdf_file")) + " " + who + " " + d.period.start + " to " + d.period.end + ".pdf");
+    } catch (e) {
+      V.s.note = { key: "ps_pdf_err", kind: "error" };
+      P.render();
+    }
+  }
+
+  function pdfButton(d, forName) {
+    var h = P.h;
+    return h("button", { type: "button", class: "btn btn-secondary ps-personbtn ps-pdfbtn", on: { click: function () { download(d); } } },
+      [P.icon("download"), h("span", { text: P.t("ps_pdf_get") }), forName ? h("span", { class: "sr-only", text: ", " + forName }) : null]);
+  }
+
   /* ---- the three tabs ---- */
 
   function mineView() {
@@ -1021,6 +1257,8 @@
       p.held_count ? h("p", { class: "ps-sum-held", text: t(p.held_count === 1 ? "ps_held_one" : "ps_held_many", { n: p.held_count }) }) : null
     ]));
     if (p.paid) out.push(paidBox(p.paid, "ps_paid_mine"));
+    out.push(pdfButton({ name: (stmt.me && stmt.me.full_name) || (P.state.person && P.state.person.display_name) || "", period: p, lines: p.lines,
+      total_cents: p.total_cents, held_count: p.held_count, paid: p.paid }));
     var sup = s.role === "supervisor" || s.role === "owner";
     if (p.red_count) {
       out.push(h("div", { class: "ps-redbanner", role: "status" }, [P.icon("alert"), h("div", null, [
@@ -1134,6 +1372,9 @@
       h("div", { class: "ps-counts" }, chips),
       g.held_count ? h("p", { class: "ps-sum-held", text: t(g.held_count === 1 ? "ps_held_one" : "ps_held_many", { n: g.held_count }) }) : null,
       payPart(rv, g),
+      rv.role === "owner" && rv.period ? pdfButton({ name: g.full_name || g.person_name, period: rv.period,
+        lines: rv.lines.filter(function (l) { return l.person_id === g.person_id; }),
+        total_cents: g.total_cents, held_count: g.held_count, paid: g.paid }, g.person_name) : null,
       h("button", {
         type: "button", class: "btn btn-secondary ps-personbtn", "aria-expanded": open ? "true" : "false",
         on: { click: function () { if (open) delete s.openPeople[g.person_id]; else s.openPeople[g.person_id] = true; P.render(); } }
