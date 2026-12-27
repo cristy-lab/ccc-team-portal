@@ -138,3 +138,17 @@
 .ps-rm svg { flex: none; width: 20px; height: 20px; }
 .ps-decide .btn:nth-child(3) { grid-column: 1 / -1; }
 .ps-form select.ps-input, .ps-form input.ps-input { min-width: 0; max-width: 100%; }
+
+/* Payment sent */
+.ps-paid { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 14px; background: var(--success-bg); color: var(--success-text); border-left: 6px solid var(--success-stroke); text-align: left; }
+.ps-paid svg { flex: none; width: 24px; height: 24px; margin-top: 1px; }
+.ps-paid strong { display: block; font-size: 17px; }
+.ps-paid p { margin: 4px 0 0; font-size: 15px; line-height: 1.4; }
+.ps-paidpart { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.ps-paiddiff { margin: 0; font-size: 15px; font-weight: 700; color: var(--danger-text); }
+.btn.ps-paybtn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 2px solid var(--success-stroke); background: var(--success-bg); color: var(--success-text); }
+.ps-paybtn svg { width: 20px; height: 20px; }
+.ps-summary.ps-is-paid { background: linear-gradient(160deg, #17633A, #0F4527); }
+.ps-paidtag { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 8px !important; padding: 4px 14px; border-radius: 999px; background: #FFFCFC; color: #14512F; font-size: 16px; font-weight: 800; }
+.ps-paidtag svg { width: 18px; height: 18px; }
+.ps-personcard.ps-personcard-paid { border-color: var(--success-stroke); }
