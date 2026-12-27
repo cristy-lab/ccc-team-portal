@@ -63,7 +63,7 @@
       "En el chat están el cliente, los supervisores que elijas, la oficina y Cristy. El equipo de limpieza nunca está."],
     ["cl_chats_none", "No chats with this client yet.", "Todavía no hay chats con este cliente."],
     ["cl_chat_new", "New client chat", "Nuevo chat de cliente"],
-    ["cl_chat_edit", "Edit", "Editar"],
+    ["cl_chat_edit", "Add or remove people", "Agregar o quitar personas"],
     ["cl_chat_open", "Open chat", "Abrir chat"],
     ["cl_chat_closed", "Closed", "Cerrado"],
     ["cl_f_name_en", "Name in English", "Nombre en inglés"],
