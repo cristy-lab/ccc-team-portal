@@ -232,3 +232,39 @@
   .is-sheet .msg-dlg-card { width: 100%; padding-bottom: calc(20px + env(safe-area-inset-bottom)); border-radius: 18px 18px 0 0; }
 }
 .msg-adm { display: block; min-height: 44px; padding: 0; font-size: 15px; text-align: left; }
+
+/* Chat backgrounds: a still page behind the chat. What sits straight on it gets its own surface, so every word stays easy to read. */
+.msg.has-bg { isolation: isolate; }
+.msg-paper { position: fixed; inset: 0; z-index: -1; pointer-events: none; }
+.msg-paper, .msg-bg-pic { background: var(--art) center / cover no-repeat; }
+.msg-paper.bg-logo, .msg-bg-pic.bg-logo { background: url(img/logo.png) center 45% / min(74%, 440px) auto no-repeat, var(--art) center / cover no-repeat; }
+.msg-paper.bg-sunset, .msg-bg-pic.bg-sunset { background-position: center bottom; }
+.has-bg .page-head { padding: 4px 14px 12px; border-radius: 18px; background: var(--surface); box-shadow: var(--shadow); }
+.has-bg .msg-day, .has-bg .msg-meta, .has-bg .msg-fail, .has-bg .msg-top > *, .has-bg .msg-typing { border-radius: 999px; background: var(--surface); }
+.has-bg .msg-day { padding: 4px 14px; box-shadow: var(--shadow-sm); color: var(--text); }
+.has-bg .msg-meta { min-height: 26px; padding: 0 10px; margin-top: 4px; }
+.has-bg .msg-fail { padding: 2px 12px; }
+.has-bg .msg-foot { border-radius: 18px 18px 0 0; background: var(--surface); box-shadow: 0 80px 0 var(--surface); }
+.has-bg .is-own .msg-bub { border-color: rgba(255, 255, 255, 0.42); }
+.msg-bg-add { min-height: 44px; }
+.msg-bg-add svg { width: 20px; height: 20px; }
+.msg-bg-grid { list-style: none; margin: 12px 0 14px; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 10px; }
+.msg-bg-cell { display: block; width: 100%; padding: 0; border: 0; border-radius: 16px; background: none; color: var(--text); }
+.msg-bg-pic { display: block; width: 100%; aspect-ratio: 3 / 4; border-radius: 14px; border: 1px solid var(--line-strong); background-color: var(--bg); }
+.msg-bg-name { display: block; margin-top: 6px; font-size: 14px; font-weight: 700; line-height: 1.25; }
+.msg-bg-cell[aria-pressed="true"] .msg-bg-pic { outline: 4px solid var(--focus); outline-offset: 2px; }
+.is-bg .msg-chips { margin-bottom: 14px; }
+/* Dark mode: the two light pages have a night version, so the chat does not glare */
+@media (prefers-color-scheme: dark) {
+  .msg-paper.bg-logo, .msg-bg-pic.bg-logo { background: url(img/logo-dark.png) center 45% / min(74%, 440px) auto no-repeat, var(--art-night) center / cover no-repeat; }
+  .msg-paper.bg-flowers, .msg-bg-pic.bg-flowers { background-image: var(--art-night); }
+}
+
+/* Tags: the people list over the box, and a name with @ inside a message */
+.msg-tags { max-height: 236px; margin: 0 0 10px; overflow-y: auto; border: 1px solid var(--line-strong); border-radius: 16px; background: var(--surface); box-shadow: var(--shadow); }
+.msg-tags .msg-quiet { margin: 0; padding: 12px 14px; }
+.msg-tag-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 8px 14px; border: 0; background: none; color: var(--text); font-size: 17px; font-weight: 600; text-align: left; }
+.msg-tag-row + .msg-tag-row { border-top: 1px solid var(--line); }
+.msg-at { padding: 0 5px; border-radius: 6px; background: var(--lblue-tint); color: var(--text); font-weight: 700; }
+.msg-at.is-you { background: var(--peach-tint); box-shadow: inset 0 0 0 1.5px var(--peach); }
+.is-own .msg-at { background: rgba(255, 255, 255, 0.2); color: inherit; }

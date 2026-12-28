@@ -1104,7 +1104,7 @@
     // 0.4.2: the owner preview controls, her phone only, like the Status bundle (13.14).
     preview: { route: "training", js: ["preview.js"] },
     letter: { route: "welcome", js: [] },
-    messages: { route: "messages chat", js: ["messages_i18n.js", "messages_whatsapp.js", "messages_gif.js", "messages.js"],
+    messages: { route: "messages chat", js: ["messages_i18n.js", "messages_whatsapp.js", "messages_gif.js", "messages_bg.js", "messages_tag.js", "messages.js"],
       ready: function () { msgQ.splice(0).forEach(function (fn) { fn(root.CCCMsg || null); }); } },
     party: { js: [], ready: partyArrived },
     push: { js: ["push_i18n.js", "push.js"], ready: function () { pushQ.splice(0).forEach(withPush); } },
