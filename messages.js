@@ -18,7 +18,7 @@
   };
   // restoring: a focus the code puts back, not a tap. WA: reactions, receipts, typing and group admins
   // (messages_whatsapp.js, POP-177).
-  var WA = null, GIF = null, V = null, route = null, dlg = null, wired = false, popping = false, queued = null, restoring = false;
+  var WA = null, GIF = null, BG = null, TAG = null, V = null, route = null, dlg = null, wired = false, popping = false, queued = null, restoring = false;
 
   /* All Messages holds, in memory only. */
   function blank() {
@@ -1134,7 +1134,11 @@
     }
     var d = V.dom = { top: el("div", { class: "msg-top" }), list: el("ol", { class: "msg-list", "aria-label": t("msg_list"), tabindex: "-1" }), note: el("div"),
       live: el("p", { class: "sr-only", "aria-live": "polite" }) };
-    var out = [heading(title, P.backButton("messages"), [].concat(sub, el("p", { class: "page-sub", text: t(note) }))), banner(true), d.top, d.list, d.note, d.live];
+    // Each person's own background (messages_bg.js), for the team only.
+    var bg = isClient() ? null : BG, look = bg && th && bg.add(V.tid), line = Array.isArray(sub) ? sub[1] : sub;
+    // Beside Members in a group, at the end of the line for a person.
+    if (look && line) { line.insertBefore(look, isGroup() ? line.children[1] || null : null); look = null; }
+    var out = [bg && bg.paper(V.tid), heading(title, P.backButton("messages"), [].concat(sub, el("p", { class: "page-sub", text: t(note) }), look || [])), banner(true), d.top, d.list, d.note, d.live];
     if (!th) d.list.appendChild(el("li", null, P.loading(false)));
     else if (th.can_post === true) out.push(composer());
     else out.push(WA && WA.on() ? WA.typingLine() : null, el("p", { class: "msg-ro", text: t(th.custom ? "msg_cg_ro" : "msg_ro") }));
@@ -1216,7 +1220,8 @@
     if (!m.text) return [];
     var L = lang(), tr = m.tr && m.tr.lang === L && typeof m.tr.text === "string" && m.tr.text ? m.tr : null;
     var flip = !!V.orig[m.seq], auto = m.from.you !== true && (!WA || WA.auto()), showTr = m.lang !== L && !!tr && auto !== flip;
-    var out = [el("p", { class: "msg-text", lang: showTr ? L : /^(en|es)$/.test(m.lang) ? m.lang : null, text: showTr ? tr.text : m.text })];
+    var said = showTr ? tr.text : m.text, tags = TAG && isGroup() && TAG.words(V.tid, said);
+    var out = [el("p", { class: "msg-text", lang: showTr ? L : /^(en|es)$/.test(m.lang) ? m.lang : null, text: tags ? null : said }, tags || null)];
     if (m.lang !== L && !m.state) {
       out.push(tr ? button("msg-tr", t(showTr ? "msg_translated" : "msg_see_tr"), function () {
         V.orig[m.seq] = !V.orig[m.seq];
@@ -1494,8 +1499,11 @@
         V.drafts[V.tid] = d.ta.value;
         sizeBox();
         if (WA) WA.wrote(d.ta.value);
+        if (d.tags) TAG.write();
       } } });
     d.ta.value = V.drafts[V.tid] || "";
+    // @ tags somebody in a group or a client chat (messages_tag.js).
+    d.tags = TAG && isGroup() ? TAG.list(V.tid, d.ta) : null;
     d.file = el("input", { type: "file", accept: "image/*", hidden: true, tabindex: "-1", on: { change: picked } });
     d.photo = button("msg-icon", P.icon("camera"), addPhoto, { "aria-label": t("msg_add_photo"), "data-k": "photo" });
     // GIFs, in a group or a client chat (Cristy, December 28, 2026).
@@ -1513,7 +1521,7 @@
     });
     d.band = pvt() ? el("p", { class: "msg-band" }, [P.icon("lock"), el("span", { text: t("msg_priv_band") })])
       : clientChat() ? el("p", { class: "msg-band is-client" }, [P.icon("alert"), el("span", { text: t("msg_client_band") })]) : null;
-    return el("div", { class: "msg-foot" }, [WA && WA.on() ? WA.typingLine() : null, d.band, d.below, d.off, d.prev,
+    return el("div", { class: "msg-foot" }, [WA && WA.on() ? WA.typingLine() : null, d.band, d.below, d.off, d.prev, d.tags,
       el("form", { class: "msg-comp", novalidate: true, on: { submit: function (e) {
         e.preventDefault();
         send();
@@ -1721,6 +1729,7 @@
     var item = { id: P.randomId(), tid: V.tid, text: text, lang: lang(), photo: ph, at: when().toISOString(), from: { you: true } };
     V.out.push(item);
     d.ta.value = V.drafts[V.tid] = "";
+    if (d.tags) TAG.shut();
     V.photo = V.note = null;
     drawAll();
     heat(); // at Send, not at the answer
@@ -1946,6 +1955,17 @@
     icons.camera = [["path", { d: "M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z" }], ["circle", { cx: 12, cy: 13, r: 4 }]];
     icons.send = [["path", { d: "M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z" }]];
     GIF = root.CCCMsgGif && root.CCCMsgGif({ el: el, button: button, open: openDialog, close: closeDialog, lang: lang, t: t });
+    icons.image = [["rect", { x: 3, y: 4, width: 18, height: 16, rx: 2 }], ["circle", { cx: 8.5, cy: 9.5, r: 1.5 }], ["path", { d: "M21 16l-5-5L5 20" }]];
+    BG = root.CCCMsgBg && root.CCCMsgBg({ el: el, button: button, open: openDialog, close: closeDialog, lang: lang, icon: function (k) { return P.icon(k); },
+      store: function () { return H.store; }, me: function () { return (P.state.person && P.state.person.id) || ""; } });
+    TAG = root.CCCMsgTag && root.CCCMsgTag({ el: el, button: button, lang: lang, now: function () { return clock.now(); }, pictures: seeAv,
+      face: function (k, name) { return V.list && V.list.avatars ? face(liveKey(k), name, 28) : null; },
+      changed: function () { V.drafts[V.tid] = V.dom.ta.value; sizeBox(); if (WA) WA.wrote(V.dom.ta.value); },
+      redraw: function (tid) { if (V && V.tid === tid && V.dom && doc.body.contains(V.dom.list)) { var b = atBottom(); drawList(); if (b) toBottom(); } },
+      api: function (action, body, done) {
+        var token = body.token = P.state.token;
+        P.api(action, body).then(function (res) { if (V && token === P.state.token) done(res); });
+      } });
     // The tools messages_whatsapp.js works with.
     WA = root.CCCMsgWA && root.CCCMsgWA({
       V: function () { return V; }, t: t, el: el, button: button, tag: tag, named: named, avatar: function (k, n, size) { return avatar(k, n, size, true); }, pictures: seeAv,
@@ -2011,7 +2031,7 @@
     }
     if (!V.poll.timer && !V.poll.busy) plan();
     root.setTimeout(seeAv, 0);
-    return el("div", { class: "msg is-" + cls }, body);
+    return el("div", { class: "msg is-" + cls + (cls === "chat" && BG && !isClient() && BG.now(V.tid) ? " has-bg" : "") }, body);
   }
 
   root.CCCMsg = {
