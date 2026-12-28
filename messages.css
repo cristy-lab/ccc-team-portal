@@ -66,6 +66,19 @@
 .msg-frame img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .msg-view img { display: block; max-width: 100%; max-height: calc(100vh - 170px); margin: 0 auto 12px; }
 
+/* GIFs in the group chats */
+.msg-gif { display: block; }
+.msg-gif img { display: block; width: auto; max-width: 100%; max-height: 260px; border-radius: 12px; }
+.msg-gif.is-big img { max-height: 46vh; margin: 0 auto 14px; }
+.msg-gif-add { font-size: 15px; font-weight: 800; }
+/* Three buttons in one row: on a phone Send is its icon, so there is room to write */
+@media (max-width: 480px) { .msg-gif-add ~ .msg-send .msg-send-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } }
+.msg-gif-q { width: 100%; min-height: 48px; padding: 0 14px; border: 2px solid var(--line-strong); border-radius: 14px; background: var(--surface); color: var(--text); font-size: 17px; }
+.msg-gif-body { display: grid; gap: 10px; margin: 12px 0; }
+.msg-gif-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.msg-gif-cell { display: block; width: 100%; aspect-ratio: 1; padding: 0; border: 0; border-radius: 10px; overflow: hidden; background: var(--gray-tint); }
+.msg-gif-cell img { display: block; width: 100%; height: 100%; object-fit: cover; }
+
 /* The composer stays at the bottom of the screen */
 .msg-foot { position: sticky; bottom: 0; z-index: 5; margin: 8px -16px 0; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--line); }
 .msg-comp { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }

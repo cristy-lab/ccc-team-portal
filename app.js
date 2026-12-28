@@ -1104,7 +1104,7 @@
     // 0.4.2: the owner preview controls, her phone only, like the Status bundle (13.14).
     preview: { route: "training", js: ["preview.js"] },
     letter: { route: "welcome", js: [] },
-    messages: { route: "messages chat", js: ["messages_i18n.js", "messages_whatsapp.js", "messages.js"],
+    messages: { route: "messages chat", js: ["messages_i18n.js", "messages_whatsapp.js", "messages_gif.js", "messages.js"],
       ready: function () { msgQ.splice(0).forEach(function (fn) { fn(root.CCCMsg || null); }); } },
     party: { js: [], ready: partyArrived },
     push: { js: ["push_i18n.js", "push.js"], ready: function () { pushQ.splice(0).forEach(withPush); } },
@@ -1725,10 +1725,22 @@
     return h("nav", { class: "tiles", "aria-label": t("app_name") }, [
       // POP-168: first, and only while the backend says this cleaner is not in a division yet.
       divOn("pick") ? tile({ route: "division", icon: "team", tone: "ti-peach", title: t("tile_pick_title"), sub: t("tile_pick_sub") }) : null,
-      // My Day (Cristy, December 27, 2026): the reason to open the app every day, so it comes first.
+      // Messages (0.3.6): only when the backend says this person has it. First since
+      // December 28, 2026: Cristy asked for it at the top, with the other screens the team opens every day.
+      msg && msg.enabled === true ? tile({ route: "messages", icon: "chat", tone: "ti-lblue", title: t("tile_msg_title"),
+        sub: t(msg.role === "cleaner" ? "tile_msg_sub" : "tile_msg_sub_staff"), badge: newBadge(msg.badge) }) : null,
+      // My Day (Cristy, December 27, 2026): the reason to open the app every day.
       myDayOn() ? tile({ route: "myday", icon: "calendar", tone: "ti-blue", title: t("tile_md_title"), sub: t("tile_md_sub") }) : null,
       // POP-175: first for a supervisor, and never there for a cleaner or a client.
       inspOn() ? tile({ route: "inspections", icon: "survey", tone: "ti-navy", title: t("tile_insp_title"), sub: t("tile_insp_sub") }) : null,
+      // Payment Statements (0.5.4, payroll phase 1): only when the backend says this person has
+      // it. The switch starts off. Behind the tile is the pay passcode, and in phase 1 no pay data.
+      dash.statements && dash.statements.enabled === true ? tile({ route: "pay", icon: "lock", tone: "ti-navy",
+        title: t("tile_pay_title"), sub: t("tile_pay_sub") }) : null,
+      // The team wall (0.5.0): only when the backend says this person has it, the same rule as
+      // Messages above. The switch starts off, so until it is turned on nobody sees this tile.
+      dash.wall && dash.wall.enabled === true ? tile({ route: "wall", icon: "wall", tone: "ti-peach",
+        title: t("tile_wall_title"), sub: t("tile_wall_sub") }) : null,
       dayOff ? tile({ external: true, href: dayOff, icon: "dayOff", tone: "ti-peach", title: t("tile_dayoff_title"), sub: t("tile_dayoff_sub") }) : null,
       survey ? tile({ external: true, href: survey, icon: "survey", tone: "ti-lblue", title: t("tile_survey_title"), sub: t("tile_survey_sub") }) : null,
       tile({ route: "calendar", icon: "calendar", tone: "ti-navy", title: t("tile_calendar_title"), sub: t("tile_calendar_sub") }),
@@ -1745,17 +1757,6 @@
       // greeting stays, because it is part of that picture, not a button competing with this one.
       tile({ route: "states", icon: "pin", tone: "ti-lblue", title: t("tile_states_title"), sub: t("tile_states_sub") }),
       tile({ route: "regionhealth", icon: "gauge", tone: "ti-blue", title: t("tile_rh_title"), sub: t("tile_rh_sub") }),
-      // The team wall (0.5.0): only when the backend says this person has it, the same rule as
-      // Messages below. The switch starts off, so until it is turned on nobody sees this tile.
-      dash.wall && dash.wall.enabled === true ? tile({ route: "wall", icon: "wall", tone: "ti-peach",
-        title: t("tile_wall_title"), sub: t("tile_wall_sub") }) : null,
-      // Messages (0.3.6): only when the backend says this person has it.
-      msg && msg.enabled === true ? tile({ route: "messages", icon: "chat", tone: "ti-lblue", title: t("tile_msg_title"),
-        sub: t(msg.role === "cleaner" ? "tile_msg_sub" : "tile_msg_sub_staff"), badge: newBadge(msg.badge) }) : null,
-      // Payment Statements (0.5.4, payroll phase 1): only when the backend says this person has
-      // it. The switch starts off. Behind the tile is the pay passcode, and in phase 1 no pay data.
-      dash.statements && dash.statements.enabled === true ? tile({ route: "pay", icon: "lock", tone: "ti-navy",
-        title: t("tile_pay_title"), sub: t("tile_pay_sub") }) : null,
       // W2 and 1099 (0.3.9): only the owner, and only because the backend said so.
       isOwner() ? tile({ route: "status", icon: "briefcase", tone: "ti-navy", title: t("tile_status_title"),
         sub: t("tile_status_sub") }) : null,
