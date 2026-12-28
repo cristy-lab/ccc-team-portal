@@ -351,7 +351,7 @@
         return el("li", { class: "cl-card" }, [
           el("div", { class: "cl-top" }, [el("h3", { class: "cl-home", text: str(c.name && c.name[lang()]) }),
             c.active === true ? null : el("span", { class: "cl-pill", text: t("cl_chat_closed") })]),
-          el("p", { class: "cl-when", text: names(o.accounts, c.account_ids).concat(names(o.supervisors, c.supervisor_ids)).join(", ") }),
+          el("p", { class: "cl-when", text: names(o.accounts, c.account_ids).concat(names(o.supervisors, c.supervisor_ids), names(o.team, c.team_ids)).join(", ") }),
           el("div", { class: "cl-acts" }, [
             c.active === true ? button("btn btn-secondary", t("cl_chat_open"), function () { P.state.openThread = str(c.thread_id); P.go("messages"); }, "o" + i) : null,
             button("btn btn-secondary", t("cl_chat_edit"), function () { edit(c); }, "e" + i)
@@ -368,9 +368,9 @@
   function edit(c) {
     var only = arr(V.opts.accounts).length === 1 ? [V.opts.accounts[0].id] : [];
     V.said = "";
-    V.form = c ? { group_id: c.group_id, en: str(c.name.en), es: str(c.name.es), accounts: arr(c.account_ids).slice(), sups: arr(c.supervisor_ids).slice(),
+    V.form = c ? { group_id: c.group_id, en: str(c.name.en), es: str(c.name.es), accounts: arr(c.account_ids).slice(), sups: arr(c.supervisor_ids).slice(), team: arr(c.team_ids).slice(),
       active: c.active === true, err: null, busy: false }
-      : { group_id: "", en: "", es: "", accounts: only, sups: [], active: true, err: null, busy: false };
+      : { group_id: "", en: "", es: "", accounts: only, sups: [], team: [], active: true, err: null, busy: false };
     redrawTop();
   }
 
@@ -403,6 +403,8 @@
         el("fieldset", { class: "cl-set" }, [el("legend", { class: "cl-label", text: t("cl_f_accounts") })].concat(
           arr(o.accounts).length ? checks(o.accounts, f.accounts, "a") : empty("cl_f_accounts_none"))),
         arr(o.supervisors).length ? el("fieldset", { class: "cl-set" }, [el("legend", { class: "cl-label", text: t("cl_f_sups") })].concat(checks(o.supervisors, f.sups, "s"))) : [],
+        // Long, so it starts closed.
+        arr(o.team).length ? el("details", { class: "cl-set" }, [el("summary", { class: "cl-label cl-more", "data-k": "team", text: t("cl_f_team") })].concat(checks(o.team, f.team, "t"))) : [],
         f.group_id ? el("label", { class: "cl-check" }, [open, el("span", { text: t("cl_f_active") })]) : [],
         f.err ? el("div", { role: "alert" }, P.msgBox("error", "alert", t(f.err))) : [],
         el("button", { type: "submit", class: "btn btn-primary", disabled: f.busy, "data-k": "save" }, t(f.busy ? "cl_saving" : "cl_save")),
@@ -416,7 +418,7 @@
     if (f.busy) return;
     f.err = !f.en.trim() ? "cl_err_name" : !f.accounts.length ? "cl_err_accounts" : null;
     if (f.err) return redraw();
-    var body = { token: token, client_id: V.pick, name_en: f.en, name_es: f.es, supervisor_ids: f.sups, account_ids: f.accounts, active: f.active };
+    var body = { token: token, client_id: V.pick, name_en: f.en, name_es: f.es, supervisor_ids: f.sups, team_ids: f.team, account_ids: f.accounts, active: f.active };
     if (f.group_id) body.group_id = f.group_id;
     f.busy = true;
     redraw();

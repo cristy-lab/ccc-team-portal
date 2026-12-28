@@ -59,8 +59,8 @@
 
     // The office: client chats.
     ["cl_chats", "Client chats", "Chats de cliente"],
-    ["cl_chats_note", "The client, the supervisors you choose, the office and Cristy are in the chat. Cleaners never are.",
-      "En el chat están el cliente, los supervisores que elijas, la oficina y Cristy. El equipo de limpieza nunca está."],
+    ["cl_chats_note", "The client, the people you choose, the office and Cristy are in the chat.",
+      "En el chat están el cliente, las personas que elijas, la oficina y Cristy."],
     ["cl_chats_none", "No chats with this client yet.", "Todavía no hay chats con este cliente."],
     ["cl_chat_new", "New client chat", "Nuevo chat de cliente"],
     ["cl_chat_edit", "Add or remove people", "Agregar o quitar personas"],
@@ -72,6 +72,7 @@
     ["cl_f_accounts_none", "This client has no account yet. Add one on the Roster and on the ClientAccounts tab.",
       "Este cliente todavía no tiene cuenta. Agrega una en el Roster y en la pestaña ClientAccounts."],
     ["cl_f_sups", "Supervisors", "Supervisores"],
+    ["cl_f_team", "Team members", "Equipo de limpieza"],
     ["cl_f_active", "This chat is open", "Este chat está abierto"],
     ["cl_save", "Save chat", "Guardar chat"],
     ["cl_saving", "Saving", "Guardando"],
