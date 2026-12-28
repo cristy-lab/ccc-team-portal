@@ -18,7 +18,7 @@
   };
   // restoring: a focus the code puts back, not a tap. WA: reactions, receipts, typing and group admins
   // (messages_whatsapp.js, POP-177).
-  var WA = null, V = null, route = null, dlg = null, wired = false, popping = false, queued = null, restoring = false;
+  var WA = null, GIF = null, V = null, route = null, dlg = null, wired = false, popping = false, queued = null, restoring = false;
 
   /* All Messages holds, in memory only. */
   function blank() {
@@ -1181,6 +1181,7 @@
     var kids = [el("p", mine ? { class: "sr-only", text: t("msg_you") } : { class: "msg-who", text: whoLine(m) })];
     if (gone) kids.push(el("p", { class: "msg-erased", text: t("msg_erased") }));
     else if (m.photo) kids.push(pic(m));
+    else if (GIF && GIF.node(m)) kids.push(GIF.node(m));
     var meta = el("div", { class: "msg-meta" }, el("span", { text: timeText(m.at) + (m.state === "sending" ? " · " + t("msg_sending") : "") }));
     var li = el("li", { class: "msg-b" + (mine ? " is-own" : "") + (pics ? " has-av" : "") + (gone ? " is-erased" : ""), tabindex: "-1", "data-seq": pending ? null : m.seq },
       [pics && first ? avatar(m.from.avatar, String(m.from.name || ""), 28) : null, el("div", { class: "msg-bub" }, kids.concat(words(m))), meta]);
@@ -1211,6 +1212,7 @@
   /* In the reader's language with a switch, but the reader's own words as written first. In a group with
      Auto translate off (POP-177) everything is as written first, and the switch shows the translation. */
   function words(m) {
+    if (GIF) m = GIF.rest(m);
     if (!m.text) return [];
     var L = lang(), tr = m.tr && m.tr.lang === L && typeof m.tr.text === "string" && m.tr.text ? m.tr : null;
     var flip = !!V.orig[m.seq], auto = m.from.you !== true && (!WA || WA.auto()), showTr = m.lang !== L && !!tr && auto !== flip;
@@ -1496,6 +1498,8 @@
     d.ta.value = V.drafts[V.tid] || "";
     d.file = el("input", { type: "file", accept: "image/*", hidden: true, tabindex: "-1", on: { change: picked } });
     d.photo = button("msg-icon", P.icon("camera"), addPhoto, { "aria-label": t("msg_add_photo"), "data-k": "photo" });
+    // GIFs, in a group or a client chat (Cristy, December 28, 2026).
+    d.gif = GIF && isGroup() ? GIF.add(function () { GIF.pick(d.gif, sendGif); }) : null;
     d.send = el("button", { type: "submit", class: "btn btn-primary msg-send", "data-k": "send" });
     d.prev = el("div");
     d.count = el("p", { id: "msg-count", class: "msg-count" });
@@ -1513,7 +1517,7 @@
       el("form", { class: "msg-comp", novalidate: true, on: { submit: function (e) {
         e.preventDefault();
         send();
-      } } }, [el("label", { class: "sr-only", for: "msg-ta", text: t("msg_write") }), d.photo, d.ta, d.send]),
+      } } }, [el("label", { class: "sr-only", for: "msg-ta", text: t("msg_write") }), d.photo, d.gif, d.ta, d.send]),
       d.count, d.file]);
   }
 
@@ -1524,6 +1528,7 @@
     d.photo.hidden = !(V.th.can_photo === true);
     d.photo.disabled = !online() || busy || ready;
     d.send.disabled = !online() || busy;
+    if (d.gif) d.gif.disabled = !online();
     clear(d.send);
     d.send.appendChild(P.icon("send"));
     // Under 360 px only the icon shows (messages.css).
@@ -1725,6 +1730,18 @@
     d.ta.focus();
   }
 
+  /* A GIF goes on its own, so words half written in the box stay there. */
+  function sendGif(url) {
+    if (!V || !V.dom || !online()) return;
+    var item = { id: P.randomId(), tid: V.tid, text: url, lang: lang(), photo: null, at: when().toISOString(), from: { you: true } };
+    V.out.push(item);
+    V.note = null;
+    drawAll();
+    heat();
+    push(item);
+    toBottom();
+  }
+
   /* Try again keeps the client_msg_id, so the office gets it once. */
   function push(item) {
     var token = P.state.token, body = { token: token, thread_id: item.tid, text: item.text, lang: item.lang, client_msg_id: item.id };
@@ -1750,7 +1767,7 @@
       if (fatal(res) || item.tid !== V.tid || !V.dom || !V.dom.ta) return;
       if (e.reason === "PHOTOS_OFF") V.th.can_photo = false;
       if (e.reason === "READ_ONLY") V.th.can_post = false;
-      if (!V.dom.ta.value) V.dom.ta.value = V.drafts[V.tid] = item.text;
+      if (!V.dom.ta.value && !(GIF && GIF.node(item))) V.dom.ta.value = V.drafts[V.tid] = item.text;
       if (item.photo && !/PHOTOS|NOT_JPEG|TOO_LARGE/.test(e.reason || "") && e.field !== "photo") V.photo = item.photo;
       V.note = errKey(res);
       refresh(e.reason === "READ_ONLY");
@@ -1928,6 +1945,7 @@
     var icons = P.icons;
     icons.camera = [["path", { d: "M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z" }], ["circle", { cx: 12, cy: 13, r: 4 }]];
     icons.send = [["path", { d: "M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z" }]];
+    GIF = root.CCCMsgGif && root.CCCMsgGif({ el: el, button: button, open: openDialog, close: closeDialog, lang: lang, t: t });
     // The tools messages_whatsapp.js works with.
     WA = root.CCCMsgWA && root.CCCMsgWA({
       V: function () { return V; }, t: t, el: el, button: button, tag: tag, named: named, avatar: function (k, n, size) { return avatar(k, n, size, true); }, pictures: seeAv,
