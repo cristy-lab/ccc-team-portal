@@ -15,6 +15,8 @@
   function arr(a) { return Array.isArray(a) ? a : []; }
   function str(s) { return typeof s === "string" ? s : ""; }
   function lang() { return P.state.lang; }
+  /* The key of Google's live map: the backend's if it sends one, else the app's own public Google key. */
+  function mapKey(d) { var f = (root.CCC_CONFIG || {}).FIREBASE; return str(d.map_key) || str(f && f.config && f.config.apiKey); }
 
   function ask(action, done) {
     var was = V, token = P.state.token, day = V.day, who = V.who, body = { token: token, day: day };
@@ -33,7 +35,7 @@
     ask("route_list", function (res, code) {
       if (res.ok) {
         V.data = res; V.err = ""; V.stale = false;
-        if (arr(res.stops).length && !res.map_key) ask("route_map", function (m) { V.png = m.ok && /^[A-Za-z0-9+/=]{20,}$/.test(str(m.png)) ? m.png : ""; });
+        if (arr(res.stops).length && !mapKey(res)) ask("route_map", function (m) { V.png = m.ok && /^[A-Za-z0-9+/=]{20,}$/.test(str(m.png)) ? m.png : ""; });
         else V.png = "";
       }
       else if (code === "FORBIDDEN") { V.data = null; V.err = "rt_err_closed"; }
@@ -116,7 +118,7 @@
     if (!stops.length) return [el("p", { class: "rt-none", text: t(d.scope === "all" ? (V.who ? "rt_none_who" : "rt_pick") : V.day === "tomorrow" ? "rt_none_tomorrow" : "rt_none_today") })];
     var sum = t(stops.length === 1 ? "rt_sum_1" : "rt_sum", { n: stops.length }) + (m >= 100 ? ". " + t("rt_total", { mi: miles(m), min: min }) : "");
     return [
-      live(stops, d.map_key) || (V.png ? (function () { var n = el("img", { class: "rt-map", alt: t("rt_map_alt"), width: "640", height: "400" }); n.src = "data:image/png;base64," + V.png; return n; })() : null),
+      live(stops, mapKey(d)) || (V.png ? (function () { var n = el("img", { class: "rt-map", alt: t("rt_map_alt"), width: "640", height: "400" }); n.src = "data:image/png;base64," + V.png; return n; })() : null),
       el("p", { class: "rt-sum", text: sum }),
       url ? el("a", { class: "btn btn-primary rt-all", href: url, target: "_blank", rel: "noopener noreferrer" },
         [el("span", { text: t("rt_all") }), el("span", { class: "sr-only", text: " " + t("opens_new_tab") }), P.icon("external")]) : null,
