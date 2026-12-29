@@ -96,7 +96,7 @@
         row(t("in_region"), str(x.region)),
         all ? row(t("in_supervisor"), str(x.supervisor_name) || t("in_unassigned")) : null,
         time ? row(t("in_time"), time)
-          : row(t("in_window"), t("in_window_v", { a: clock(x.window_start) || clock("08:00"), b: clock(x.latest_start) || clock("09:30") }))
+          : row(t("in_window"), t("in_window_v", { a: clock(x.window_start) || clock("08:00"), b: clock(due(x)) }))
       ]),
       url ? el("a", { class: "btn btn-primary in-link", href: url, target: "_blank", rel: "noopener noreferrer" },
         [el("span", { text: t("in_open") }), el("span", { class: "sr-only", text: ", " + about + " " + t("opens_new_tab") }), P.icon("external")])
@@ -152,10 +152,12 @@
       .formatToParts(new Date()).forEach(function (x) { p[x.type] = x.value; });
     return p.year + "-" + p.month + "-" + p.day + " " + p.hour + ":" + p.minute;
   }
-  /* Not started and past the latest start (or its own time, when that is later). */
+  /* Red starts at 4 PM check in at the home, never sooner, because homes are cleaned during the day (Cristy, December 29, 2026). */
+  function due(x) { var end = str(x.latest_start); return end > "16:00" ? end : "16:00"; }
+  /* Not started and past 4 PM (or its own time, when that is later). */
   function late(x) {
     if (x.status === "completed" || x.status === "in_progress") return false;
-    var end = str(x.latest_start) || "09:30", own = str(x.scheduled_time);
+    var end = due(x), own = str(x.scheduled_time);
     return there(x.region) > str(x.date) + " " + (own > end ? own : end);
   }
 
