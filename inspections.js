@@ -82,7 +82,7 @@
   }
 
   function card(x, all) {
-    var status = STATUS.test(x.status) ? x.status : "scheduled", url = link(x.breezeway_url), time = clock(x.scheduled_time);
+    var status = STATUS.test(x.status) ? late(x) ? "late" : x.status : "scheduled", url = link(x.breezeway_url), time = clock(x.scheduled_time);
     var name = str(x.property_name), day = t(x.day === "tomorrow" ? "in_tomorrow" : "in_today");
     var about = [name, str(x.unit)].filter(Boolean).join(", ");
     return el("li", { class: "in-card is-" + status, "data-id": str(x.inspection_id) }, [
@@ -142,6 +142,54 @@
     ]);
   }
 
+  /* ---- How the day is going ---- */
+
+  // The window is the time at the home, so California is not late at 6:30 in the morning.
+  var ZONES = { california: "America/Los_Angeles", memphis: "America/Chicago", arizona: "America/Phoenix", hawaii: "Pacific/Honolulu" };
+  function there(region) {
+    var p = {};
+    new Intl.DateTimeFormat("en-US", { timeZone: ZONES[str(region).toLowerCase()] || "America/New_York", hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })
+      .formatToParts(new Date()).forEach(function (x) { p[x.type] = x.value; });
+    return p.year + "-" + p.month + "-" + p.day + " " + p.hour + ":" + p.minute;
+  }
+  /* Not started and past the latest start (or its own time, when that is later). */
+  function late(x) {
+    if (x.status === "completed" || x.status === "in_progress") return false;
+    var end = str(x.latest_start) || "09:30", own = str(x.scheduled_time);
+    return there(x.region) > str(x.date) + " " + (own > end ? own : end);
+  }
+
+  function tally(list) {
+    var n = { all: list.length, done: 0, going: 0, late: 0 };
+    list.forEach(function (x) { if (x.status === "completed") n.done++; else if (x.status === "in_progress") n.going++; else if (late(x)) n.late++; });
+    return n;
+  }
+
+  function bar(n, label) {
+    function part(k, v) { var s = el("span", { class: "in-bar-" + k }); s.style.width = (n.all ? v * 100 / n.all : 0) + "%"; return s; }
+    return el("div", { class: "in-bar", role: "progressbar", "aria-label": label, "aria-valuemin": "0", "aria-valuemax": String(n.all), "aria-valuenow": String(n.done),
+      "aria-valuetext": t("in_pg_of", { a: n.done, b: n.all }) }, [part("done", n.done), part("going", n.going), part("late", n.late)]);
+  }
+
+  /* Today only. The office and the owner also see each supervisor, the one with the most left first. */
+  function progress(list, all) {
+    if (!list.length) return null;
+    var n = tally(list), left = n.all - n.done - n.going - n.late, people = {};
+    if (all) list.forEach(function (x) { var k = "p:" + str(x.supervisor_id); (people[k] = people[k] || { name: str(x.supervisor_name) || t("in_unassigned"), list: [] }).list.push(x); });
+    var rows = Object.keys(people).map(function (k) { return { name: people[k].name, n: tally(people[k].list) }; });
+    rows.sort(function (a, b) { return b.n.late - a.n.late || (b.n.all - b.n.done) - (a.n.all - a.n.done) || a.name.localeCompare(b.name); });
+    return el("section", { class: "in-pg" }, [
+      el("div", { class: "in-pg-top" }, [el("h2", { class: "in-h2", text: t("in_pg_title") }), el("strong", { class: "in-pg-pct", text: Math.floor(n.done * 100 / n.all) + "%" })]),
+      el("p", { class: "in-pg-all", text: t(n.all === 1 ? "in_pg_all_1" : all ? "in_pg_all" : "in_pg_mine", { n: n.all }) }),
+      bar(n, t("in_pg_title")),
+      el("ul", { class: "in-pg-key" }, [["done", n.done, "in_pg_done"], ["going", n.going, "in_pg_going"], ["left", left, "in_pg_left"], ["late", n.late, "in_pg_late"]].map(function (k) {
+        return el("li", { class: k[0] === "late" && k[1] ? "is-late" : null }, [el("span", { class: "in-dot is-" + k[0], "aria-hidden": "true" }), el("span", { text: t(k[2], { n: k[1] }) })]); })),
+      n.late ? el("p", { class: "in-pg-warn", role: "alert" }, [P.icon("alert"), el("span", { text: t(all ? "in_late_all" : n.late === 1 ? "in_late_1" : "in_late", { n: n.late }) })]) : null,
+      rows.length > 1 ? el("ul", { class: "in-pg-who" }, rows.map(function (r) {
+        return el("li", null, [el("div", { class: "in-pg-row" }, [el("span", { text: r.name }), el("strong", null, [t("in_pg_of", { a: r.n.done, b: r.n.all }), r.n.late ? el("span", { class: "in-late-n", text: t("in_pg_late", { n: r.n.late }) }) : null])]), bar(r.n, r.name)]); })) : null
+    ]);
+  }
+
   function page(d) {
     var all = d.scope === "all", list = arr(d.inspections);
     function on(day) { return list.filter(function (x) { return x.day === day; }); }
@@ -149,7 +197,7 @@
       : [el("div", { class: "in-empty" }, [P.icon("check"), el("h2", { class: "in-h2", text: t(all ? "in_empty_all_title" : "in_empty_title") }),
         el("p", { text: t(all ? "in_empty_all" : "in_empty") })])];
     return [all ? filters(d) : null,
-      V.stale ? P.msgBox("wait", "alert", t("in_stale")) : null].concat(body, [
+      V.stale ? P.msgBox("wait", "alert", t("in_stale")) : null, progress(on("today"), all)].concat(body, [
       el("button", { type: "button", class: "btn btn-secondary in-again", "data-k": "again", on: { click: function () { if (!V.busy) load(); } } },
         [P.icon("refresh"), el("span", { text: t("in_refresh") })])]);
   }

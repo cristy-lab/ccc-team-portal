@@ -38,3 +38,30 @@
 }
 .in-select:focus-visible, .in-link:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .in-again { margin-top: 22px; }
+
+/* Today's progress bar */
+.in-pg { margin-top: 18px; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-sm); }
+.in-pg-top, .in-pg-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.in-pg-top .in-h2 { margin: 0; }
+.in-pg-pct { font-size: 1.5rem; }
+.in-bar { display: flex; height: 16px; margin-top: 10px; overflow: hidden; border-radius: 999px; background: var(--gray-tint); }
+.in-bar span { display: block; height: 100%; transition: width 0.4s ease; }
+.in-bar-done, .in-dot.is-done { background: #2E9E5B; }
+.in-bar-going, .in-dot.is-going { background: var(--blue); }
+.in-pg-key { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 12px 0 0; padding: 0; font-size: 0.9375rem; font-weight: 600; }
+.in-pg-key li { display: flex; align-items: center; gap: 6px; }
+.in-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--gray-tint); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.in-pg-who { list-style: none; display: grid; gap: 14px; margin: 16px 0 0; padding: 16px 0 0; border-top: 1px solid var(--line); }
+.in-pg-who li { min-width: 0; }
+.in-pg-who span { overflow-wrap: anywhere; }
+.in-pg-who strong { flex: none; font-size: 0.9375rem; }
+.in-pg-who .in-bar { height: 10px; margin-top: 6px; }
+@media (prefers-reduced-motion: reduce) { .in-bar span { transition: none; } }
+.in-pg-all { margin: 4px 0 0; color: var(--muted); font-weight: 600; }
+.in-bar-late, .in-dot.is-late { background: #D93025; }
+.in-pg-key .is-late, .in-late-n { color: var(--danger-text); font-weight: 700; }
+.in-late-n { margin-left: 8px; }
+.in-pg-warn { display: flex; align-items: flex-start; gap: 8px; margin: 14px 0 0; padding: 12px; border-radius: var(--radius-sm); background: var(--danger-bg); color: var(--danger-text); font-weight: 700; }
+.in-pg-warn svg { flex: none; width: 22px; height: 22px; }
+.in-card.is-late { border: 2px solid #D93025; }
+.in-pill.is-late { background: var(--danger-bg); color: var(--danger-text); }
