@@ -1,0 +1,33 @@
+/* CCC Team Portal My Route. The colours come from the app's own variables, so dark mode follows the phone. */
+.rt { padding-bottom: 24px; }
+.rt-days { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 16px 0 0; }
+.rt-day { min-height: 48px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font: 700 1rem var(--sans); }
+.rt-day[aria-pressed="true"] { border: 2px solid var(--focus); background: var(--blue-tint); }
+.rt-field { display: grid; gap: 4px; margin: 16px 0 0; font-weight: 700; }
+.rt-field select {
+  width: 100%; min-width: 0; min-height: 48px; padding: 0 12px; border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font: 600 1rem var(--sans);
+}
+.rt-day:focus-visible, .rt-field select:focus-visible, .rt-go:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.rt-map { display: block; width: 100%; height: auto; margin: 16px 0 0; border: 1px solid var(--line); border-radius: var(--radius); }
+.rt-sum { margin: 14px 0 0; font-weight: 700; }
+.rt-all { margin-top: 12px; }
+.rt-list { list-style: none; margin: 16px 0 0; padding: 0; }
+.rt-leg { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px 4px 10px 28px; color: var(--muted); font-size: 0.9375rem; }
+.rt-leg svg { flex: none; width: 18px; height: 18px; }
+.rt-card { display: flex; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
+.rt-n { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #1F4E79; color: #FFFFFF; font-weight: 700; }
+.rt-body { flex: 1; min-width: 0; }
+.rt-name { margin: 3px 0 0; font-size: 1.1875rem; line-height: 1.3; overflow-wrap: anywhere; }
+.rt-time { margin: 4px 0 0; font-weight: 700; }
+.rt-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; }
+.rt-tag { padding: 3px 12px; border-radius: 999px; background: var(--blue-tint); font-size: 0.875rem; font-weight: 700; }
+.rt-note { margin: 8px 0 0; overflow-wrap: anywhere; }
+.rt-go { display: grid; gap: 6px; margin: 12px 0 0; padding: 12px; min-height: 48px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); color: var(--text); text-decoration: none; }
+.rt-addr { overflow-wrap: anywhere; }
+.rt-go-w { display: flex; align-items: center; gap: 6px; font-weight: 700; text-decoration: underline; }
+.rt-go-w svg { width: 16px; height: 16px; }
+.rt-none, .rt-foot { margin: 14px 0 0; color: var(--muted); }
+.rt-foot { font-size: 0.9375rem; }
+.rt-again { margin-top: 20px; }
+.rt-live { display: block; width: 100%; height: 360px; margin: 16px 0 0; border: 1px solid var(--line); border-radius: var(--radius); }
