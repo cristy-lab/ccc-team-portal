@@ -65,3 +65,16 @@
 .in-pg-warn svg { flex: none; width: 22px; height: 22px; }
 .in-card.is-late { border: 2px solid #D93025; }
 .in-pill.is-late { background: var(--danger-bg); color: var(--danger-text); }
+
+/* The clean at the home (December 30, 2026) */
+.in-cl { margin: 12px 0 0; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--gray-tint); color: var(--text); }
+.in-cl-top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; }
+.in-cl-label { font-size: 0.9375rem; font-weight: 600; }
+.in-cl-main { overflow-wrap: anywhere; }
+.in-cl-bar { height: 10px; margin-top: 8px; overflow: hidden; border-radius: 999px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.in-cl-bar span { display: block; height: 100%; background: var(--blue); transition: width 0.4s ease; }
+.in-cl-note, .in-cl-when { margin: 6px 0 0; font-size: 0.9375rem; }
+.in-cl-when { margin-top: 2px; }
+.in-cl.is-finished { background: var(--success-bg); color: var(--success-text); }
+.in-cl.is-finished .in-cl-bar span { background: #2E9E5B; }
+@media (prefers-reduced-motion: reduce) { .in-cl-bar span { transition: none; } }

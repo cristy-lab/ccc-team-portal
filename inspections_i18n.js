@@ -53,7 +53,24 @@
     ["in_refresh", "Refresh", "Actualizar"],
     ["in_stale", "This may be out of date. Check your signal and tap Refresh.",
       "Esto puede no estar al día. Revisa tu señal y toca Actualizar."],
-    ["in_err_closed", "This page is not open for your account.", "Esta página no está abierta para tu cuenta."]
+    ["in_err_closed", "This page is not open for your account.", "Esta página no está abierta para tu cuenta."],
+    // The clean at the home (Cristy, December 30, 2026). Breezeway has no percent, so it reads "about".
+    ["in_cl_label", "Clean", "Limpieza"],
+    ["in_cl_not_started", "Not started yet", "Todavía no empieza"],
+    ["in_cl_pct", "About {n}% done", "Cerca del {n}%"],
+    ["in_cl_going", "In progress", "En curso"],
+    ["in_cl_going_t", "In progress, started {t} ago", "En curso, empezó hace {t}"],
+    ["in_cl_started", "Started {t} ago.", "Empezó hace {t}."],
+    ["in_cl_estimate", "An estimate, from the time this home usually takes.", "Es un cálculo, según lo que suele tardar esta casa."],
+    ["in_cl_done", "Finished", "Terminada"],
+    ["in_cl_done_t", "Finished, {t}", "Terminada, {t}"],
+    ["in_cl_go", "You can head over.", "Ya puedes ir."],
+    ["in_cl_none", "No clean found for this home today. Check with the back office.", "No aparece limpieza para esta casa hoy. Consulta con la oficina."],
+    ["in_cl_unknown", "No live information. Check with the back office.", "Sin información por ahora. Consulta con la oficina."],
+    ["in_cl_checked", "Updated {t}", "Actualizado {t}"],
+    ["in_cl_m", "{m} min", "{m} min"],
+    ["in_cl_h", "{h} h", "{h} h"],
+    ["in_cl_hm", "{h} h {m} min", "{h} h {m} min"]
   ];
 
   var strings = root.CCC_I18N && root.CCC_I18N.strings;

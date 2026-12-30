@@ -98,6 +98,7 @@
         time ? row(t("in_time"), time)
           : row(t("in_window"), t("in_window_v", { a: clock(x.window_start) || clock("08:00"), b: clock(due(x)) }))
       ]),
+      clean(x),
       url ? el("a", { class: "btn btn-primary in-link", href: url, target: "_blank", rel: "noopener noreferrer" },
         [el("span", { text: t("in_open") }), el("span", { class: "sr-only", text: ", " + about + " " + t("opens_new_tab") }), P.icon("external")])
         : el("p", { class: "in-none", text: t("in_no_link") })
@@ -139,6 +140,58 @@
         function (v) { V.region = v; }),
       picker("who", t("in_f_supervisor"), t("in_f_all_people"), arr(f.supervisors).map(function (p) { return [str(p.id), str(p.name)]; }), V.who,
         function (v) { V.who = v; })
+    ]);
+  }
+
+  /* ---- The clean at the home (Cristy, December 30, 2026) ---- */
+
+  var CLEAN = /^(not_started|in_progress|finished|no_clean|unknown)$/;
+  function whole(v, max) { return typeof v === "number" && isFinite(v) && v >= 0 && v <= max ? Math.floor(v) : null; }
+  /* 45 min, 1 h, 1 h 15 min. */
+  function span(min) {
+    var h = Math.floor(min / 60), m = min % 60;
+    return h && m ? t("in_cl_hm", { h: h, m: m }) : h ? t("in_cl_h", { h: h }) : t("in_cl_m", { m: m });
+  }
+  /* A time on the clock of the home (zone given) or of this phone. */
+  function hour(iso, zone) {
+    var d = new Date(str(iso)), o = { hour: "numeric", minute: "2-digit" };
+    if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(str(iso)) || isNaN(d.getTime())) return "";
+    if (zone) o.timeZone = zone;
+    return d.toLocaleTimeString(I.locales[lang()], o);
+  }
+  /* What the card says about the clean, as plain words: { state, main, note, pct, checked }, or null.
+     Breezeway has no percent of its own: the backend estimates it by time, so the words say "about". */
+  function cleanWords(x) {
+    var c = x && x.clean;
+    if (!c || typeof c !== "object" || x.day !== "today" || x.status === "completed" || !CLEAN.test(str(c.state))) return null;
+    var pct = whole(c.percent, 95), min = whole(c.minutes, 6000), zone = ZONES[str(x.region).toLowerCase()] || "America/New_York";
+    var out = { state: c.state, main: "", note: "", pct: null, checked: hour(c.checked_at, "") };
+    if (c.state === "in_progress") {
+      out.pct = pct;
+      out.main = pct !== null ? t("in_cl_pct", { n: pct }) : min !== null ? t("in_cl_going_t", { t: span(min) }) : t("in_cl_going");
+      out.note = pct !== null ? (min !== null ? t("in_cl_started", { t: span(min) }) + " " : "") + t("in_cl_estimate") : "";
+    } else if (c.state === "finished") {
+      var when = hour(c.finished_at, zone);
+      out.pct = 100;
+      out.main = when ? t("in_cl_done_t", { t: when }) : t("in_cl_done");
+      out.note = t("in_cl_go");
+    } else if (c.state === "not_started") {
+      out.pct = 0;
+      out.main = t("in_cl_not_started");
+    } else {
+      out.main = t(c.state === "no_clean" ? "in_cl_none" : "in_cl_unknown");
+    }
+    return out;
+  }
+  function clean(x) {
+    var w = cleanWords(x), fill;
+    if (!w) return null;
+    if (w.pct !== null) { fill = el("span", null); fill.style.width = w.pct + "%"; }
+    return el("div", { class: "in-cl is-" + w.state }, [
+      el("div", { class: "in-cl-top" }, [el("span", { class: "in-cl-label", text: t("in_cl_label") }), el("strong", { class: "in-cl-main", text: w.main })]),
+      fill ? el("div", { class: "in-cl-bar", role: "progressbar", "aria-label": t("in_cl_label"), "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(w.pct), "aria-valuetext": w.main }, [fill]) : null,
+      w.note ? el("p", { class: "in-cl-note", text: w.note }) : null,
+      w.checked ? el("p", { class: "in-cl-when", text: t("in_cl_checked", { t: w.checked }) }) : null
     ]);
   }
 
@@ -213,6 +266,8 @@
     function again() { if (route === "inspections" && V && !V.busy && doc.visibilityState !== "hidden") load(); }
     doc.addEventListener("visibilitychange", again);
     root.addEventListener("online", again);
+    // The clean is read again every 20 minutes, so a screen left open asks again every 5.
+    root.setInterval(again, 300000);
   }
 
   function screen() {
@@ -242,6 +297,7 @@
     /* Sign out: everything goes. */
     reset: function () { V = null; },
     link: link,
+    cleanWords: function (x) { P = P || root.CCCPortal; return cleanWords(x); },
     debug: function () { return V && { region: V.region, who: V.who, stale: V.stale }; }
   };
 })(window);
