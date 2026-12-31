@@ -998,6 +998,7 @@
       if (rm.waiting_for === "owner") card.appendChild(badge("ps_rm_pending"));
       card.appendChild(rm.thread && rm.thread.length ? correctionBox(rm, line, false) : h("p", { class: "ps-meta", text: rm.words[L] }));
     }
+    if (opts.peek) return card;   // People: the card as the person reads it, with nothing to tap
     // Only a supervisor or Cristy corrects a line. The backend refuses everybody else too.
     if (line.can_correct && (V.s.role === "supervisor" || V.s.role === "owner")) {
       card.appendChild(h("button", {
@@ -1234,11 +1235,12 @@
   }
 
   function download(d) {
-    V.s.note = null;
+    if (V && V.s) V.s.note = null;
     try {
       var who = pdfText(d.name).normalize("NFD").replace(/[^A-Za-z0-9 ]/g, "").trim() || "CCC";
       saveFile(statementPdf(d), pdfText(P.t("ps_pdf_file")) + " " + who + " " + d.period.start + " to " + d.period.end + ".pdf");
     } catch (e) {
+      if (d.fail) return d.fail();      // People says it on its own screen
       V.s.note = { key: "ps_pdf_err", kind: "error" };
       P.render();
     }
@@ -1251,6 +1253,36 @@
   }
 
   /* ---- the three tabs ---- */
+
+  function summaryBox(p) {
+    var h = P.h, t = P.t;
+    return h("section", { class: "ps-summary" + (p.paid ? " ps-is-paid" : ""), "aria-label": t("ps_total") }, [
+      p.paid ? h("p", { class: "ps-paidtag" }, [P.icon("check"), h("span", { text: t("ps_paid_tag") })]) : null,
+      h("p", { class: "ps-sum-label", text: t("ps_period", { start: dayWords(p.start), end: dayWords(p.end, true) }) }),
+      h("p", { class: "ps-sum-total", text: money(p.total_cents) }),
+      h("p", { class: "ps-sum-sub", text: t("ps_total") }),
+      p.payday ? h("p", { class: "ps-sum-sub", text: t("ps_payday", { date: dayWords(p.payday, true) }) }) : null,
+      p.held_count ? h("p", { class: "ps-sum-held", text: t(p.held_count === 1 ? "ps_held_one" : "ps_held_many", { n: p.held_count }) }) : null
+    ]);
+  }
+
+  /* People (Cristy, December 31, 2026). One pay period of one person for the owner's People screen: the same
+     summary, cards and PDF that person gets on My pay, in the same order, with nothing on it to tap but the
+     PDF. It asks the backend for nothing, keeps nothing and never touches this screen's own state, so it
+     works whether or not Payment Statements was opened first. fail runs if the PDF cannot be made. */
+  function peek(name, p, fail) {
+    var h = P.h, t = P.t, out = [summaryBox(p)];
+    if (p.paid) out.push(paidBox(p.paid, "ps_paid_mine"));
+    out.push(pdfButton({ name: name, period: p, lines: p.lines, total_cents: p.total_cents, held_count: p.held_count, paid: p.paid, fail: fail }, name));
+    if (p.red_count) {
+      out.push(h("div", { class: "ps-redbanner", role: "status" }, [P.icon("alert"), h("div", null, [
+        h("strong", { text: t(p.red_count === 1 ? "ps_red_one" : "ps_red_many", { n: p.red_count }) })
+      ])]));
+    }
+    var lines = p.lines.slice().sort(function (a, b) { return (b.red ? 1 : 0) - (a.red ? 1 : 0); });
+    out.push(h("div", { class: "ps-lines" }, lines.map(function (l) { return lineCard(l, { act: false, peek: true }); })));
+    return out;
+  }
 
   function mineView() {
     var h = P.h, t = P.t, s = V.s, stmt = s.stmt;
@@ -1265,14 +1297,7 @@
         }, t("ps_period", { start: dayWords(q.start), end: dayWords(q.end) }));
       })));
     }
-    out.push(h("section", { class: "ps-summary" + (p.paid ? " ps-is-paid" : ""), "aria-label": t("ps_total") }, [
-      p.paid ? h("p", { class: "ps-paidtag" }, [P.icon("check"), h("span", { text: t("ps_paid_tag") })]) : null,
-      h("p", { class: "ps-sum-label", text: t("ps_period", { start: dayWords(p.start), end: dayWords(p.end, true) }) }),
-      h("p", { class: "ps-sum-total", text: money(p.total_cents) }),
-      h("p", { class: "ps-sum-sub", text: t("ps_total") }),
-      p.payday ? h("p", { class: "ps-sum-sub", text: t("ps_payday", { date: dayWords(p.payday, true) }) }) : null,
-      p.held_count ? h("p", { class: "ps-sum-held", text: t(p.held_count === 1 ? "ps_held_one" : "ps_held_many", { n: p.held_count }) }) : null
-    ]));
+    out.push(summaryBox(p));
     if (p.paid) out.push(paidBox(p.paid, "ps_paid_mine"));
     out.push(pdfButton({ name: (stmt.me && stmt.me.full_name) || (P.state.person && P.state.person.display_name) || "", period: p, lines: p.lines,
       total_cents: p.total_cents, held_count: p.held_count, paid: p.paid }));
@@ -1676,6 +1701,16 @@
     screen: function () {
       P = P || root.CCCPortal;
       return screen();
+    },
+    /* For the People bundle, owner only: see peek above. The words of a period are the ones on its chip. */
+    peek: function (name, period, fail) {
+      P = P || root.CCCPortal;
+      loadLogo();
+      return peek(name, period, fail);
+    },
+    periodWords: function (period) {
+      P = P || root.CCCPortal;
+      return P.t("ps_period", { start: dayWords(period.start), end: dayWords(period.end) });
     },
     /* The tests read this. Never the pass and never a passcode, only what the screen is doing. */
     debug: function () {

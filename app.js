@@ -661,8 +661,8 @@
     wishPending: {} // person id -> {emoji: true} while a wish is on its way
   };
 
-  var ROUTES = ["login", "choose", "verify", "home", "calendar", "request", "requests", "done", "training", "welcome", "messages", "chat", "status", "states", "values", "supplies", "wall", "pay", "reads", "division", "divisions", "regionhealth", "clients", "inspections", "surveys", "myday", "route", "remath"];
-  var AUTH_ROUTES = { home: 1, calendar: 1, request: 1, requests: 1, done: 1, training: 1, welcome: 1, messages: 1, chat: 1, status: 1, states: 1, values: 1, supplies: 1, wall: 1, pay: 1, reads: 1, division: 1, divisions: 1, regionhealth: 1, clients: 1, inspections: 1, myday: 1, route: 1, remath: 1 };
+  var ROUTES = ["login", "choose", "verify", "home", "calendar", "request", "requests", "done", "training", "welcome", "messages", "chat", "status", "states", "values", "supplies", "wall", "pay", "reads", "division", "divisions", "regionhealth", "clients", "inspections", "surveys", "myday", "route", "remath", "people"];
+  var AUTH_ROUTES = { home: 1, calendar: 1, request: 1, requests: 1, done: 1, training: 1, welcome: 1, messages: 1, chat: 1, status: 1, states: 1, values: 1, supplies: 1, wall: 1, pay: 1, reads: 1, division: 1, divisions: 1, regionhealth: 1, clients: 1, inspections: 1, myday: 1, route: 1, remath: 1, people: 1 };
   // states (0.4.0) is not here on purpose: it needs no dashboard, so a failing one cannot stop it.
   var DATA_ROUTES = { home: 1, calendar: 1, requests: 1 };
   var OPEN_RE = /^([do]:[A-Za-z0-9_.]{1,64}|[gc]:[a-z0-9]+(-[a-z0-9]+)*)$/;
@@ -759,6 +759,9 @@
     if (route === "surveys" && !isOwner()) route = "home";
     // Real estate math (Cristy, December 31, 2026): the owner's alone, and it fails closed the same way.
     if (route === "remath" && !isOwner()) route = "home";
+    // People (Cristy, December 31, 2026): pay statements and payroll details of everybody. The owner's alone,
+    // and it fails closed the same way. The backend refuses everybody else again, on every call.
+    if (route === "people" && !isOwner()) route = "home";
     if (route === "myday" && !myDayOn()) route = "home";
     if (route === "route" && !routeOn()) route = "home";
     // Choose your division (docs/API.md 21).
@@ -797,6 +800,7 @@
     if (root.CCCMyDay) root.CCCMyDay.route(route);
     if (root.CCCRoute) root.CCCRoute.route(route);
     if (root.CCCReMath) root.CCCReMath.route(route);
+    if (root.CCCPeople) root.CCCPeople.route(route);
 
     var app = $("app");
     if (!app) return;
@@ -947,6 +951,7 @@
     if (root.CCCMyDay) root.CCCMyDay.reset();
     if (root.CCCRoute) root.CCCRoute.reset();
     if (root.CCCReMath) root.CCCReMath.reset();
+    if (root.CCCPeople) root.CCCPeople.reset();
     divLater = false;
     if (root.CCCPreview) root.CCCPreview.reset();
     if (root.CCCWall) root.CCCWall.reset();
@@ -1097,7 +1102,8 @@
     // before the screen that reads them runs.
     wall: { route: "wall", js: ["wall_i18n.js", "wall.js"] },
     // 0.5.4, payroll phase 1: the pay lock in front of Payment Statements. Strings first again.
-    pay: { route: "pay", js: ["pay_i18n.js", "pay.js"] },
+    // People borrows the statement cards and the PDF of this bundle, so its arrival draws that screen too.
+    pay: { route: "pay people", js: ["pay_i18n.js", "pay.js"] },
     // Daily Reads, owner only, like the Status bundle: strings first.
     reads: { route: "reads", js: ["reads_i18n.js", "reads.js"] },
     // Choose your division: the picker and the office review.
@@ -1110,6 +1116,8 @@
     surveys: { route: "surveys", js: ["surveys_i18n.js", "surveys.js"] },
     // Real estate math, owner only. The questions, then the lessons, then the screens that use both.
     remath: { route: "remath", js: ["remath_gen.js", "remath_lessons.js", "remath.js"] },
+    // People, owner only. Its screen also needs the pay bundle above.
+    people: { route: "people", js: ["people_i18n.js", "people.js"] },
     myday: { route: "myday", js: ["myday_i18n.js", "myday.js"] },
     route: { route: "route", js: ["route_i18n.js", "route.js"] },
     // 0.4.2: the owner preview controls, her phone only, like the Status bundle (13.14).
@@ -1777,6 +1785,8 @@
       isOwner() ? tile({ route: "surveys", icon: "survey", tone: "ti-lblue", title: t("tile_sv_title"), sub: t("tile_sv_sub") }) : null,
       // Real estate math (Cristy, December 31, 2026): her own study page, for the owner alone.
       isOwner() ? tile({ route: "remath", icon: "percent", tone: "ti-peach", title: t("tile_rm_title"), sub: t("tile_rm_sub") }) : null,
+      // People (Cristy, December 31, 2026): hers alone, like the tiles above.
+      isOwner() ? tile({ route: "people", icon: "team", tone: "ti-blue", title: t("tile_pp_title"), sub: t("tile_pp_sub") }) : null,
       // Daily Reads: only the owner, and only because the backend said so.
       readsOn() ? tile({ route: "reads", icon: "book", tone: "ti-peach", title: t("tile_reads_title"),
         sub: t("tile_reads_sub") }) : null,
@@ -3107,6 +3117,17 @@
   };
 
   /* Real estate math: the whole screen comes from its own bundle, which only the owner fetches. */
+  /* People (Cristy, December 31, 2026): the owner's alone. Two bundles: its own, and the pay bundle whose
+     statement cards and PDF it draws with. Neither is fetched by anybody else. */
+  SCREENS.people = function () {
+    var pay = bundleReady("pay"), own = bundleReady("people");
+    if (pay && own && root.CCCPay && root.CCCPeople) return root.CCCPeople.screen();
+    return h("div", { class: "pp" }, [
+      h("div", { class: "page-head" }, [backButton("home"), h("h1", { text: t("tile_pp_title") })]),
+      bundleWait(state.bundle.pay === 2 ? "pay" : "people")
+    ]);
+  };
+
   SCREENS.remath = function () {
     if (bundleReady("remath") && root.CCCReMath) return root.CCCReMath.screen();
     return h("div", { class: "rm" }, [
