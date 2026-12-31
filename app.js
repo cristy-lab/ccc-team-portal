@@ -553,7 +553,8 @@
     team: [["circle", { cx: 9, cy: 8, r: 4 }], ["path", { d: "M2 21a7 7 0 0 1 14 0M16 4a4 4 0 0 1 0 8M22 21a7 7 0 0 0-4-6.3" }]],
     book: [["path", { d: "M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z" }], ["path", { d: "M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z" }]],
     gem: [["path", { d: "M6 3h12l4 6-10 12L2 9z" }], ["path", { d: "M2 9h20M9 9 6 3M15 9l3-6M9 9l3 12M15 9l-3 12" }]],
-    gauge: [["path", { d: "M3 18a9 9 0 0 1 18 0M12 18l4-6" }]]
+    gauge: [["path", { d: "M3 18a9 9 0 0 1 18 0M12 18l4-6" }]],
+    percent: [["path", { d: "M19 5L5 19" }], ["circle", { cx: 6.5, cy: 6.5, r: 2.5 }], ["circle", { cx: 17.5, cy: 17.5, r: 2.5 }]]
   };
 
   function svgEl(tag, attrs, children) {
@@ -660,8 +661,8 @@
     wishPending: {} // person id -> {emoji: true} while a wish is on its way
   };
 
-  var ROUTES = ["login", "choose", "verify", "home", "calendar", "request", "requests", "done", "training", "welcome", "messages", "chat", "status", "states", "values", "supplies", "wall", "pay", "reads", "division", "divisions", "regionhealth", "clients", "inspections", "surveys", "myday", "route"];
-  var AUTH_ROUTES = { home: 1, calendar: 1, request: 1, requests: 1, done: 1, training: 1, welcome: 1, messages: 1, chat: 1, status: 1, states: 1, values: 1, supplies: 1, wall: 1, pay: 1, reads: 1, division: 1, divisions: 1, regionhealth: 1, clients: 1, inspections: 1, myday: 1, route: 1 };
+  var ROUTES = ["login", "choose", "verify", "home", "calendar", "request", "requests", "done", "training", "welcome", "messages", "chat", "status", "states", "values", "supplies", "wall", "pay", "reads", "division", "divisions", "regionhealth", "clients", "inspections", "surveys", "myday", "route", "remath"];
+  var AUTH_ROUTES = { home: 1, calendar: 1, request: 1, requests: 1, done: 1, training: 1, welcome: 1, messages: 1, chat: 1, status: 1, states: 1, values: 1, supplies: 1, wall: 1, pay: 1, reads: 1, division: 1, divisions: 1, regionhealth: 1, clients: 1, inspections: 1, myday: 1, route: 1, remath: 1 };
   // states (0.4.0) is not here on purpose: it needs no dashboard, so a failing one cannot stop it.
   var DATA_ROUTES = { home: 1, calendar: 1, requests: 1 };
   var OPEN_RE = /^([do]:[A-Za-z0-9_.]{1,64}|[gc]:[a-z0-9]+(-[a-z0-9]+)*)$/;
@@ -756,6 +757,8 @@
     // Daily Reads: the owner's alone, the same way, from dashboard.daily_reads.enabled.
     if (route === "reads" && !readsOn()) route = "home";
     if (route === "surveys" && !isOwner()) route = "home";
+    // Real estate math (Cristy, December 31, 2026): the owner's alone, and it fails closed the same way.
+    if (route === "remath" && !isOwner()) route = "home";
     if (route === "myday" && !myDayOn()) route = "home";
     if (route === "route" && !routeOn()) route = "home";
     // Choose your division (docs/API.md 21).
@@ -793,6 +796,7 @@
     if (root.CCCSurveys) root.CCCSurveys.route(route);
     if (root.CCCMyDay) root.CCCMyDay.route(route);
     if (root.CCCRoute) root.CCCRoute.route(route);
+    if (root.CCCReMath) root.CCCReMath.route(route);
 
     var app = $("app");
     if (!app) return;
@@ -942,6 +946,7 @@
     if (root.CCCSurveys) root.CCCSurveys.reset();
     if (root.CCCMyDay) root.CCCMyDay.reset();
     if (root.CCCRoute) root.CCCRoute.reset();
+    if (root.CCCReMath) root.CCCReMath.reset();
     divLater = false;
     if (root.CCCPreview) root.CCCPreview.reset();
     if (root.CCCWall) root.CCCWall.reset();
@@ -1103,6 +1108,8 @@
     inspections: { route: "inspections", js: ["inspections_i18n.js", "inspections.js"] },
     // The answers to the supervisor survey, owner only.
     surveys: { route: "surveys", js: ["surveys_i18n.js", "surveys.js"] },
+    // Real estate math, owner only. The questions, then the lessons, then the screens that use both.
+    remath: { route: "remath", js: ["remath_gen.js", "remath_lessons.js", "remath.js"] },
     myday: { route: "myday", js: ["myday_i18n.js", "myday.js"] },
     route: { route: "route", js: ["route_i18n.js", "route.js"] },
     // 0.4.2: the owner preview controls, her phone only, like the Status bundle (13.14).
@@ -1768,6 +1775,8 @@
         sub: t("tile_status_sub") }) : null,
       // Surveys (Cristy, December 27, 2026): the answers, for the owner alone.
       isOwner() ? tile({ route: "surveys", icon: "survey", tone: "ti-lblue", title: t("tile_sv_title"), sub: t("tile_sv_sub") }) : null,
+      // Real estate math (Cristy, December 31, 2026): her own study page, for the owner alone.
+      isOwner() ? tile({ route: "remath", icon: "percent", tone: "ti-peach", title: t("tile_rm_title"), sub: t("tile_rm_sub") }) : null,
       // Daily Reads: only the owner, and only because the backend said so.
       readsOn() ? tile({ route: "reads", icon: "book", tone: "ti-peach", title: t("tile_reads_title"),
         sub: t("tile_reads_sub") }) : null,
@@ -3094,6 +3103,15 @@
     return h("div", { class: "rd" }, [
       h("div", { class: "page-head" }, [backButton("home"), h("h1", { text: t("tile_reads_title") })]),
       bundleWait("reads")
+    ]);
+  };
+
+  /* Real estate math: the whole screen comes from its own bundle, which only the owner fetches. */
+  SCREENS.remath = function () {
+    if (bundleReady("remath") && root.CCCReMath) return root.CCCReMath.screen();
+    return h("div", { class: "rm" }, [
+      h("div", { class: "page-head" }, [backButton("home"), h("h1", { text: t("tile_rm_title") })]),
+      bundleWait("remath")
     ]);
   };
 
