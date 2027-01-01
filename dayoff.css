@@ -1,0 +1,34 @@
+/* Day off requests with the supervisor's answer (Cristy, December 31, 2026). Loaded with dayoff.js. */
+.do-sec { margin-top: 22px; }
+.do-h2 { margin: 0; font-size: 1.25rem; }
+.do-lead { margin: 6px 0 0; color: var(--muted); font-weight: 600; }
+.do-none { margin: 10px 0 0; color: var(--muted); }
+.do-list { list-style: none; display: grid; gap: 12px; margin: 12px 0 0; padding: 0; }
+.do-card { min-width: 0; padding: 14px; border: 1px solid var(--line); border-left: 6px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--surface); box-shadow: var(--shadow-sm); }
+.do-card.is-approved { border-left-color: #2E9E5B; }
+.do-card.is-denied { border-left-color: #D93025; }
+.do-card.is-pending, .do-ask { border-left-color: #E0A100; }
+.do-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.do-when { margin: 0; font-size: 1.0625rem; overflow-wrap: anywhere; }
+.do-pill { flex: none; padding: 4px 10px; border-radius: 999px; font-size: 0.875rem; font-weight: 700; background: var(--gray-tint); }
+.do-pill.is-approved { background: var(--success-bg); color: var(--success-text); }
+.do-pill.is-denied { background: var(--danger-bg); color: var(--danger-text); }
+.do-facts { display: grid; gap: 6px; margin: 10px 0 0; }
+.do-row { display: grid; grid-template-columns: 7.5rem 1fr; gap: 8px; }
+.do-row dt { color: var(--muted); font-weight: 600; }
+.do-row dd { margin: 0; overflow-wrap: anywhere; }
+.do-short { margin: 10px 0 0; color: var(--danger-text); font-weight: 700; }
+.do-q { display: block; margin: 14px 0 8px; font-weight: 700; }
+.do-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.do-choice { min-height: 52px; border: 2px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font: inherit; font-weight: 700; cursor: pointer; }
+.do-choice.is-on { border-color: var(--blue); background: var(--blue); color: #fff; }
+.do-choice:disabled { opacity: 0.6; cursor: default; }
+.do-ta { width: 100%; }
+.do-btns { display: grid; gap: 10px; margin-top: 14px; }
+.do-btns .btn:disabled, .do-send:disabled { opacity: 0.55; cursor: default; }
+.do-hint { margin: 8px 0 0; color: var(--muted); font-weight: 600; }
+.do-field { margin-top: 16px; }
+.do-date { width: 100%; min-height: 52px; padding: 10px 12px; border: 2px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font: inherit; }
+.do-send { margin-top: 16px; width: 100%; }
+.do-again { margin-top: 22px; }
+.do .msg-box { margin-top: 12px; }
