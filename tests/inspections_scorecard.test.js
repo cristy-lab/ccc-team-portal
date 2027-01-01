@@ -13,9 +13,13 @@ assert.strictEqual(draw({}), null); assert.strictEqual(draw({ scorecard: { peopl
 var sec = draw({ scorecard: { days: 7, people: [
   { name: "Red R.", done: 2, due: 10, percent: 20, band: "red", untracked: 3 }, { name: "Yel Y.", done: 3, due: 4, percent: 75, band: "yellow", untracked: 0 },
   { name: "Gre G.", done: 9, due: 10, percent: 90, band: "green", untracked: 0 }, { name: "", done: 0, due: 0, percent: null, band: "none", untracked: 2 },
-  { name: "Odd", done: 1, due: 1, percent: 100, band: "<script>", untracked: 0 }] } });
+  { name: "Odd", done: 1, due: 1, percent: 100, band: "<script>", untracked: 0 },
+  { name: "Vac V.", done: 0, due: 1, percent: 0, band: "away", untracked: 0 }] } });
 var rows = sec.kids[3].kids;
-assert.strictEqual(rows.length, 5);
+assert.strictEqual(rows.length, 6);
+assert.strictEqual(rows[5].attrs.class, "in-sc-row is-away");
+assert(/in_sc_away /.test(text(rows[5]) + " ") && /in_sc_away_note/.test(text(rows[5])) && !/in_sc_review|0%|in_sc_of/.test(text(rows[5])), "vacation row has no grade");
+rows = rows.slice(0, 5);
 assert.deepStrictEqual(rows.map(function (r) { return r.attrs.class; }), ["in-sc-row is-red", "in-sc-row is-yellow", "in-sc-row is-green", "in-sc-row is-none", "in-sc-row is-none"]);
 assert(/in_sc_review/.test(text(rows[0])), "red says under review");
 rows.slice(1).forEach(function (r) { assert(!/in_sc_review/.test(text(r)), "only red says it"); });
@@ -25,7 +29,7 @@ assert.strictEqual(rows[0].kids[1].kids[0].style.width, "20%");
 assert(/in_sc_sub\{"n":7\}/.test(text(sec)));
 /* Both languages have every scorecard string, with no dash used as a dash */
 var i18n = fs.readFileSync(path.join(__dirname, "..", "inspections_i18n.js"), "utf8");
-["title", "sub", "k_green", "k_yellow", "k_red", "of", "untracked", "none", "review"].forEach(function (k) {
+["title", "sub", "k_green", "k_yellow", "k_red", "of", "untracked", "none", "review", "away", "away_note"].forEach(function (k) {
   var m = new RegExp('\\["in_sc_' + k + '", "([^"]+)", "([^"]+)"\\]').exec(i18n);
   assert(m, "in_sc_" + k); assert(!/[\u2013\u2014]| - /.test(m[1] + m[2]), "no dash in in_sc_" + k);
 });

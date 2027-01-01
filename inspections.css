@@ -90,7 +90,9 @@
 .in-dot.is-sc-red, .in-sc-row.is-red .in-sc-bar span { background: #D93025; }
 .in-sc-list { list-style: none; display: grid; gap: 12px; margin: 16px 0 0; padding: 0; }
 .in-sc-row { min-width: 0; padding: 12px; border: 1px solid var(--line); border-left: 6px solid var(--line-strong); border-radius: var(--radius-sm); }
-.in-sc-row.is-green { border-left-color: #2E9E5B; }
+.in-sc-row.is-green, .in-sc-row.is-away { border-left-color: #2E9E5B; }
+.in-sc-row.is-away .in-sc-pct { color: #1F7A45; font-size: 1.0625rem; }
+.in-sc-row.is-away .in-sc-n { color: #1F7A45; }
 .in-sc-row.is-yellow { border-left-color: #E0A100; }
 .in-sc-row.is-red { border-left-color: #D93025; background: var(--danger-bg); }
 .in-sc-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }

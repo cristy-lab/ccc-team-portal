@@ -249,7 +249,7 @@
      Each supervisor's share of inspections completed in Breezeway over the last days, the lowest first.
      Green is 90% and up, yellow 75% to 89%, red below 75%, and red says the supervisor is under review.
      The backend decides who is sent it; with no "scorecard" in the answer nothing is drawn. */
-  var BAND = /^(green|yellow|red|none)$/;
+  var BAND = /^(green|yellow|red|none|away)$/;
   function scorecard(d) {
     var s = d && d.scorecard, people = s && typeof s === "object" ? arr(s.people) : [];
     if (!people.length) return null;
@@ -259,13 +259,14 @@
       el("ul", { class: "in-sc-key" }, ["green", "yellow", "red"].map(function (k) {
         return el("li", null, [el("span", { class: "in-dot is-sc-" + k, "aria-hidden": "true" }), el("span", { text: t("in_sc_k_" + k) })]); })),
       el("ul", { class: "in-sc-list" }, people.map(function (p) {
-        var pct = whole(p.percent, 100), band = pct === null ? "none" : BAND.test(str(p.band)) ? p.band : "none";
+        var away = p.band === "away", pct = away ? null : whole(p.percent, 100), band = away ? "away" : pct === null ? "none" : BAND.test(str(p.band)) ? p.band : "none";
         var done = whole(p.done, 9999) || 0, due = whole(p.due, 9999) || 0, un = whole(p.untracked, 9999) || 0, name = str(p.name) || t("in_unassigned"), fill = el("span", null);
         fill.style.width = (pct === null ? 0 : pct) + "%";
         return el("li", { class: "in-sc-row is-" + band }, [
-          el("div", { class: "in-sc-top" }, [el("span", { class: "in-sc-name", text: name }), el("strong", { class: "in-sc-pct", text: pct === null ? t("in_sc_none") : pct + "%" })]),
+          el("div", { class: "in-sc-top" }, [el("span", { class: "in-sc-name", text: name }), el("strong", { class: "in-sc-pct", text: away ? t("in_sc_away") : pct === null ? t("in_sc_none") : pct + "%" })]),
           pct === null ? null : el("div", { class: "in-sc-bar", role: "progressbar", "aria-label": name, "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(pct), "aria-valuetext": t("in_sc_of", { a: done, b: due }) }, [fill]),
-          el("p", { class: "in-sc-n", text: [pct === null ? "" : t("in_sc_of", { a: done, b: due }), un ? t("in_sc_untracked", { n: un }) : ""].filter(Boolean).join(" ") }),
+          away ? el("p", { class: "in-sc-n", text: t("in_sc_away_note") })
+            : el("p", { class: "in-sc-n", text: [pct === null ? "" : t("in_sc_of", { a: done, b: due }), un ? t("in_sc_untracked", { n: un }) : ""].filter(Boolean).join(" ") }),
           band === "red" ? el("strong", { class: "in-sc-review", text: t("in_sc_review") }) : null
         ]);
       }))
