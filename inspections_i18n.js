@@ -54,6 +54,16 @@
     ["in_stale", "This may be out of date. Check your signal and tap Refresh.",
       "Esto puede no estar al día. Revisa tu señal y toca Actualizar."],
     ["in_err_closed", "This page is not open for your account.", "Esta página no está abierta para tu cuenta."],
+    // The supervisor scorecard (Cristy, December 31, 2026). "Supervisor is under review" is her wording.
+    ["in_sc_title", "Supervisor scorecard", "Calificación de supervisores"],
+    ["in_sc_sub", "Inspections completed in Breezeway, last {n} days.", "Inspecciones completadas en Breezeway, últimos {n} días."],
+    ["in_sc_k_green", "90% to 100%", "De 90% a 100%"],
+    ["in_sc_k_yellow", "75% to 89%", "De 75% a 89%"],
+    ["in_sc_k_red", "Below 75%", "Menos de 75%"],
+    ["in_sc_of", "{a} of {b} completed.", "{a} de {b} completadas."],
+    ["in_sc_untracked", "{n} not counted, they have no Breezeway task.", "{n} sin contar, no tienen tarea en Breezeway."],
+    ["in_sc_none", "No grade yet", "Sin calificación"],
+    ["in_sc_review", "Supervisor is under review", "Supervisor en revisión"],
     // The clean at the home (Cristy, December 30, 2026). Breezeway has no percent, so it reads "about".
     ["in_cl_label", "Clean", "Limpieza"],
     ["in_cl_not_started", "Not started yet", "Todavía no empieza"],

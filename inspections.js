@@ -245,6 +245,33 @@
     ]);
   }
 
+  /* ---- Supervisor scorecard (Cristy, December 31, 2026) ----
+     Each supervisor's share of inspections completed in Breezeway over the last days, the lowest first.
+     Green is 90% and up, yellow 75% to 89%, red below 75%, and red says the supervisor is under review.
+     The backend decides who is sent it; with no "scorecard" in the answer nothing is drawn. */
+  var BAND = /^(green|yellow|red|none)$/;
+  function scorecard(d) {
+    var s = d && d.scorecard, people = s && typeof s === "object" ? arr(s.people) : [];
+    if (!people.length) return null;
+    return el("section", { class: "in-sc" }, [
+      el("h2", { class: "in-h2", text: t("in_sc_title") }),
+      el("p", { class: "in-sc-sub", text: t("in_sc_sub", { n: whole(s.days, 60) || 7 }) }),
+      el("ul", { class: "in-sc-key" }, ["green", "yellow", "red"].map(function (k) {
+        return el("li", null, [el("span", { class: "in-dot is-sc-" + k, "aria-hidden": "true" }), el("span", { text: t("in_sc_k_" + k) })]); })),
+      el("ul", { class: "in-sc-list" }, people.map(function (p) {
+        var pct = whole(p.percent, 100), band = pct === null ? "none" : BAND.test(str(p.band)) ? p.band : "none";
+        var done = whole(p.done, 9999) || 0, due = whole(p.due, 9999) || 0, un = whole(p.untracked, 9999) || 0, name = str(p.name) || t("in_unassigned"), fill = el("span", null);
+        fill.style.width = (pct === null ? 0 : pct) + "%";
+        return el("li", { class: "in-sc-row is-" + band }, [
+          el("div", { class: "in-sc-top" }, [el("span", { class: "in-sc-name", text: name }), el("strong", { class: "in-sc-pct", text: pct === null ? t("in_sc_none") : pct + "%" })]),
+          pct === null ? null : el("div", { class: "in-sc-bar", role: "progressbar", "aria-label": name, "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(pct), "aria-valuetext": t("in_sc_of", { a: done, b: due }) }, [fill]),
+          el("p", { class: "in-sc-n", text: [pct === null ? "" : t("in_sc_of", { a: done, b: due }), un ? t("in_sc_untracked", { n: un }) : ""].filter(Boolean).join(" ") }),
+          band === "red" ? el("strong", { class: "in-sc-review", text: t("in_sc_review") }) : null
+        ]);
+      }))
+    ]);
+  }
+
   function page(d) {
     var all = d.scope === "all", list = arr(d.inspections);
     function on(day) { return list.filter(function (x) { return x.day === day; }); }
@@ -252,7 +279,7 @@
       : [el("div", { class: "in-empty" }, [P.icon("check"), el("h2", { class: "in-h2", text: t(all ? "in_empty_all_title" : "in_empty_title") }),
         el("p", { text: t(all ? "in_empty_all" : "in_empty") })])];
     return [all ? filters(d) : null,
-      V.stale ? P.msgBox("wait", "alert", t("in_stale")) : null, progress(on("today"), all)].concat(body, [
+      V.stale ? P.msgBox("wait", "alert", t("in_stale")) : null, progress(on("today"), all), scorecard(d)].concat(body, [
       el("button", { type: "button", class: "btn btn-secondary in-again", "data-k": "again", on: { click: function () { if (!V.busy) load(); } } },
         [P.icon("refresh"), el("span", { text: t("in_refresh") })])]);
   }
@@ -298,6 +325,7 @@
     reset: function () { V = null; },
     link: link,
     cleanWords: function (x) { P = P || root.CCCPortal; return cleanWords(x); },
+    scorecard: function (d) { P = P || root.CCCPortal; return scorecard(d); },
     debug: function () { return V && { region: V.region, who: V.who, stale: V.stale }; }
   };
 })(window);

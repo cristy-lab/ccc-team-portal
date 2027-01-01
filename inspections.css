@@ -78,3 +78,26 @@
 .in-cl.is-finished { background: var(--success-bg); color: var(--success-text); }
 .in-cl.is-finished .in-cl-bar span { background: #2E9E5B; }
 @media (prefers-reduced-motion: reduce) { .in-cl-bar span { transition: none; } }
+
+/* Supervisor scorecard (Cristy, December 31, 2026): green 90 and up, yellow 75 to 89, red below 75 */
+.in-sc { margin-top: 18px; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-sm); }
+.in-sc .in-h2 { margin: 0; }
+.in-sc-sub { margin: 4px 0 0; color: var(--muted); font-weight: 600; }
+.in-sc-key { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 12px 0 0; padding: 0; font-size: 0.9375rem; font-weight: 600; }
+.in-sc-key li { display: flex; align-items: center; gap: 6px; }
+.in-dot.is-sc-green, .in-sc-row.is-green .in-sc-bar span { background: #2E9E5B; }
+.in-dot.is-sc-yellow, .in-sc-row.is-yellow .in-sc-bar span { background: #E0A100; }
+.in-dot.is-sc-red, .in-sc-row.is-red .in-sc-bar span { background: #D93025; }
+.in-sc-list { list-style: none; display: grid; gap: 12px; margin: 16px 0 0; padding: 0; }
+.in-sc-row { min-width: 0; padding: 12px; border: 1px solid var(--line); border-left: 6px solid var(--line-strong); border-radius: var(--radius-sm); }
+.in-sc-row.is-green { border-left-color: #2E9E5B; }
+.in-sc-row.is-yellow { border-left-color: #E0A100; }
+.in-sc-row.is-red { border-left-color: #D93025; background: var(--danger-bg); }
+.in-sc-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.in-sc-name { font-weight: 700; overflow-wrap: anywhere; }
+.in-sc-pct { flex: none; font-size: 1.25rem; }
+.in-sc-bar { height: 10px; margin-top: 8px; overflow: hidden; border-radius: 999px; background: var(--gray-tint); }
+.in-sc-bar span { display: block; height: 100%; }
+.in-sc-n { margin: 6px 0 0; color: var(--muted); font-size: 0.9375rem; font-weight: 600; }
+.in-sc-row.is-red .in-sc-n { color: var(--danger-text); }
+.in-sc-review { display: block; margin-top: 8px; color: var(--danger-text); font-size: 1rem; font-weight: 800; letter-spacing: 0.02em; text-transform: uppercase; }
